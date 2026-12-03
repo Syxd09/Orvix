@@ -23,6 +23,7 @@ dist/
 out/
 apps/desktop/release/
 apps/web/public/downloads/*.exe
+apps/web/public/downloads/*.zip
 .netlify/
 
 # Rust

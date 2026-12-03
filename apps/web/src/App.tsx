@@ -60,11 +60,11 @@ export function App() {
             <a href="#pricing" className="hover:text-white">Pricing</a>
           </div>
           <a
-            href="/downloads/ORVIX-Setup-0.1.0.exe"
-            download="ORVIX-Setup-0.1.0.exe"
+            href="/downloads/ORVIX-Setup-0.1.0-win.zip"
+            download="ORVIX-Setup-0.1.0-win.zip"
             className="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
           >
-            Download .exe
+            Download
           </a>
         </nav>
       </header>
@@ -117,11 +117,11 @@ export function App() {
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
           <a
-            href="/downloads/ORVIX-Setup-0.1.0.exe"
-            download="ORVIX-Setup-0.1.0.exe"
+            href="/downloads/ORVIX-Setup-0.1.0-win.zip"
+            download="ORVIX-Setup-0.1.0-win.zip"
             className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-black shadow-[0_0_28px_rgba(255,255,255,0.22)] transition hover:bg-zinc-200"
           >
-            Download for Windows (.exe)
+            Download for Windows (.zip)
           </a>
           <a
             href="https://github.com/Syxd09/Orvix/releases"
@@ -139,7 +139,7 @@ export function App() {
           </a>
         </div>
         <p className="mt-3 font-mono text-[11px] text-zinc-500">
-          ORVIX-Setup-0.1.0.exe (Windows x64) · ORVIX-0.1.0.dmg (macOS arm64 / x64)
+          Extract ZIP and run ORVIX-Setup-0.1.0.exe · Open-source unsigned build (₹0)
         </p>
       </section>
 
@@ -225,11 +225,11 @@ export function App() {
           </ul>
           <div className="mt-7 flex flex-col gap-2.5">
             <a
-              href="/downloads/ORVIX-Setup-0.1.0.exe"
-              download="ORVIX-Setup-0.1.0.exe"
+              href="/downloads/ORVIX-Setup-0.1.0-win.zip"
+              download="ORVIX-Setup-0.1.0-win.zip"
               className="inline-block w-full rounded-full bg-white py-3 text-xs font-semibold text-black transition hover:bg-zinc-200"
             >
-              Download for Windows (.exe)
+              Download for Windows (.zip)
             </a>
             <a
               href="https://github.com/Syxd09/Orvix/releases"

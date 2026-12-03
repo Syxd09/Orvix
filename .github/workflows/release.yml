@@ -1,0 +1,43 @@
+name: Release ORVIX (Windows + macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm --workspace @orvix/desktop run package:win
+      - shell: pwsh
+        run: Compress-Archive -Path "apps/desktop/release/ORVIX-Setup-*.exe" -DestinationPath "apps/desktop/release/ORVIX-Setup-win.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orvix-windows
+          path: apps/desktop/release/ORVIX-Setup-*
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm --workspace @orvix/desktop run package:mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orvix-macos
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
