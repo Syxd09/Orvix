@@ -121,17 +121,25 @@ export function App() {
             download="ORVIX-Setup-0.1.0.exe"
             className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-black shadow-[0_0_28px_rgba(255,255,255,0.22)] transition hover:bg-zinc-200"
           >
-            Download for Windows (x64)
+            Download for Windows (.exe)
+          </a>
+          <a
+            href="https://github.com/Syxd09/Orvix/releases"
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-full border border-white/20 bg-white/[0.07] px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.14]"
+          >
+            Download for macOS (.dmg)
           </a>
           <a
             href="#docs"
-            className="rounded-full border border-white/15 bg-white/[0.05] px-6 py-3 text-sm font-medium text-zinc-200 transition hover:bg-white/[0.1]"
+            className="rounded-full border border-white/10 bg-white/[0.03] px-5 py-3 text-sm font-medium text-zinc-300 transition hover:bg-white/[0.08]"
           >
-            Read Architecture Docs
+            Docs
           </a>
         </div>
         <p className="mt-3 font-mono text-[11px] text-zinc-500">
-          ORVIX-Setup-0.1.0.exe · Offline capable after local model setup
+          ORVIX-Setup-0.1.0.exe (Windows x64) · ORVIX-0.1.0.dmg (macOS arm64 / x64)
         </p>
       </section>
 
@@ -215,13 +223,23 @@ export function App() {
             <li>✓ 47+ allowlisted Windows voice commands</li>
             <li>✓ 100% offline after initial setup</li>
           </ul>
-          <a
-            href="/downloads/ORVIX-Setup-0.1.0.exe"
-            download="ORVIX-Setup-0.1.0.exe"
-            className="mt-7 inline-block w-full rounded-full bg-white py-3 text-xs font-semibold text-black transition hover:bg-zinc-200"
-          >
-            Download ORVIX-Setup-0.1.0.exe
-          </a>
+          <div className="mt-7 flex flex-col gap-2.5">
+            <a
+              href="/downloads/ORVIX-Setup-0.1.0.exe"
+              download="ORVIX-Setup-0.1.0.exe"
+              className="inline-block w-full rounded-full bg-white py-3 text-xs font-semibold text-black transition hover:bg-zinc-200"
+            >
+              Download for Windows (.exe)
+            </a>
+            <a
+              href="https://github.com/Syxd09/Orvix/releases"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block w-full rounded-full border border-white/20 bg-white/[0.06] py-3 text-xs font-semibold text-white transition hover:bg-white/[0.12]"
+            >
+              Download for macOS (.dmg)
+            </a>
+          </div>
         </div>
       </section>
     </div>
