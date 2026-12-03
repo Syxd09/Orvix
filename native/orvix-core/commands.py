@@ -1,0 +1,426 @@
+"""ORVIX Deterministic Allowlisted Voice Command Router (Windows).
+
+Security rule: Never execute arbitrary shell/PowerShell commands from speech.
+Only fixed allowlisted actions, Win32 SendInput key chords, and validated
+HTTPS URLs / known app executables are permitted.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+import os
+import re
+import subprocess
+import sys
+import urllib.parse
+import webbrowser
+
+INPUT_KEYBOARD = 1
+KEYEVENTF_KEYUP = 0x0002
+
+VK_BACK = 0x08
+VK_TAB = 0x09
+VK_RETURN = 0x0D
+VK_SHIFT = 0x10
+VK_CONTROL = 0x11
+VK_MENU = 0x12  # Alt
+VK_ESCAPE = 0x1B
+VK_END = 0x23
+VK_HOME = 0x24
+VK_LEFT = 0x25
+VK_LWIN = 0x5B
+VK_F4 = 0x73
+VK_F5 = 0x74
+VK_VOLUME_MUTE = 0xAD
+VK_VOLUME_DOWN = 0xAE
+VK_VOLUME_UP = 0xAF
+
+WM_SYSCOMMAND = 0x0112
+SC_MINIMIZE = 0xF020
+
+KNOWN_SITES: dict[str, str] = {
+    "gmail": "https://mail.google.com",
+    "youtube": "https://www.youtube.com",
+    "github": "https://github.com",
+    "google": "https://www.google.com",
+    "x": "https://x.com",
+    "twitter": "https://x.com",
+    "meet": "https://meet.new",
+    "chatgpt": "https://chatgpt.com",
+}
+
+ALLOWLISTED_APPS: dict[str, list[str]] = {
+    "notepad": ["notepad.exe"],
+    "calculator": ["calc.exe"],
+    "explorer": ["explorer.exe"],
+    "terminal": ["wt.exe", "cmd.exe"],
+    "chrome": ["chrome.exe"],
+    "google chrome": ["chrome.exe"],
+    "cursor": [
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\cursor\Cursor.exe"),
+        "cursor.exe",
+    ],
+    "vs code": [
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe"),
+        "code.exe",
+    ],
+    "vscode": [
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe"),
+        "code.exe",
+    ],
+    "slack": [
+        os.path.expandvars(r"%LOCALAPPDATA%\slack\slack.exe"),
+        "slack.exe",
+    ],
+    "spotify": ["spotify.exe"],
+    "discord": [
+        os.path.expandvars(r"%LOCALAPPDATA%\Discord\Update.exe"),
+        "discord.exe",
+    ],
+    "word": ["winword.exe"],
+}
+
+
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wintypes.LONG),
+        ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [
+        ("uMsg", wintypes.DWORD),
+        ("wParamL", wintypes.WORD),
+        ("wParamH", wintypes.WORD),
+    ]
+
+
+class _INPUT_UNION(ctypes.Union):
+    _fields_ = [("ki", _KEYBDINPUT), ("mi", _MOUSEINPUT), ("hi", _HARDWAREINPUT)]
+
+
+class _INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("union", _INPUT_UNION)]
+
+
+MAC_APPS: dict[str, str] = {
+    "notepad": "Notes",
+    "calculator": "Calculator",
+    "explorer": "Finder",
+    "terminal": "Terminal",
+    "chrome": "Google Chrome",
+    "google chrome": "Google Chrome",
+    "cursor": "Cursor",
+    "vs code": "Visual Studio Code",
+    "vscode": "Visual Studio Code",
+    "slack": "Slack",
+    "spotify": "Spotify",
+    "discord": "Discord",
+    "word": "Microsoft Word",
+}
+
+
+def _mac_osascript(script: str) -> None:
+    if sys.platform != "darwin":
+        return
+    subprocess.run(["osascript", "-e", script], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _send_vk_chord(*vks: int) -> None:
+    if os.name != "nt" or not vks:
+        return
+    events: list[_INPUT] = []
+    for vk in vks:
+        events.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=0, dwFlags=0, time=0, dwExtraInfo=0))))
+    for vk in reversed(vks):
+        events.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))))
+    arr = (_INPUT * len(events))(*events)
+    ctypes.windll.user32.SendInput(len(events), arr, ctypes.sizeof(_INPUT))
+
+
+def _tap_vk(vk: int, times: int = 1) -> None:
+    for _ in range(times):
+        _send_vk_chord(vk)
+
+
+def _launch_allowlisted_app(app_key: str) -> bool:
+    if sys.platform == "darwin":
+        mac_name = MAC_APPS.get(app_key)
+        if not mac_name:
+            return False
+        res = subprocess.run(["open", "-a", mac_name], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return res.returncode == 0
+    candidates = ALLOWLISTED_APPS.get(app_key)
+    if not candidates:
+        return False
+    for target in candidates:
+        try:
+            os.startfile(target)  # type: ignore[attr-defined]
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def _normalize_domain(raw: str) -> str | None:
+    cleaned = raw.strip().lower()
+    cleaned = re.sub(r"\s+dot\s+", ".", cleaned)
+    cleaned = cleaned.replace(" ", "")
+    if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", cleaned):
+        return f"https://{cleaned}"
+    return None
+
+
+def try_execute_command(raw_text: str) -> str | None:
+    """If raw_text matches an allowlisted standalone command, execute it and return action name."""
+    norm = re.sub(r"[.!?,;:]+$", "", raw_text.strip().lower())
+    norm = re.sub(r"\s+", " ", norm).strip()
+    # Optional assistant prefix
+    norm = re.sub(r"^(orvix|infina)\s+", "", norm).strip()
+    if not norm:
+        return None
+
+    # 1. Submit / Navigation / Editing
+    if norm in ("send", "send it", "submit", "enter", "press enter", "new line"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 36')
+        else:
+            _tap_vk(VK_RETURN)
+        return f"key:enter ({norm})"
+    if norm == "new paragraph":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to repeat 2 times\nkey code 36\nend repeat')
+        else:
+            _tap_vk(VK_RETURN, 2)
+        return "key:new_paragraph"
+    if norm in ("press escape", "escape"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 53')
+        else:
+            _tap_vk(VK_ESCAPE)
+        return "key:escape"
+    if norm in ("press tab", "tab", "next field"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 48')
+        else:
+            _tap_vk(VK_TAB)
+        return "key:tab"
+    if norm == "select all":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "a" using command down')
+        else:
+            _send_vk_chord(VK_CONTROL, ord("A"))
+        return "edit:select_all"
+    if norm in ("select the line", "select line"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 123 using command down\ntell application "System Events" to key code 124 using {command down, shift down}')
+        else:
+            _tap_vk(VK_HOME)
+            _send_vk_chord(VK_SHIFT, VK_END)
+        return "edit:select_line"
+    if norm in ("select the last word", "select last word"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 123 using {option down, shift down}')
+        else:
+            _send_vk_chord(VK_CONTROL, VK_SHIFT, VK_LEFT)
+        return "edit:select_last_word"
+    if norm in ("delete the last word", "delete last word"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 51 using option down')
+        else:
+            _send_vk_chord(VK_CONTROL, VK_BACK)
+        return "edit:delete_last_word"
+    if norm in ("delete the line", "delete line", "delete the whole line", "delete whole line"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 123 using command down\ntell application "System Events" to key code 124 using {command down, shift down}\ntell application "System Events" to key code 51')
+        else:
+            _tap_vk(VK_HOME)
+            _send_vk_chord(VK_SHIFT, VK_END)
+            _tap_vk(VK_BACK)
+        return "edit:delete_line"
+    if norm == "start over":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "a" using command down\ntell application "System Events" to key code 51')
+        else:
+            _send_vk_chord(VK_CONTROL, ord("A"))
+            _tap_vk(VK_BACK)
+        return "edit:start_over"
+
+    # 2. Modifier + key chords ("press command c", "press control v", "press shift a")
+    m_mod = re.fullmatch(
+        r"press\s+(command|control|ctrl|option|alt|shift)\s+([a-z0-9])", norm
+    )
+    if m_mod:
+        mod_word, key_ch = m_mod.group(1), m_mod.group(2).upper()
+        if sys.platform == "darwin":
+            mac_mod = {
+                "command": "command down",
+                "control": "control down",
+                "ctrl": "control down",
+                "option": "option down",
+                "alt": "option down",
+                "shift": "shift down",
+            }[mod_word]
+            _mac_osascript(f'tell application "System Events" to keystroke "{key_ch.lower()}" using {mac_mod}')
+            return f"chord:{mod_word}+{key_ch}"
+        mod_vk = {
+            "command": VK_CONTROL,
+            "control": VK_CONTROL,
+            "ctrl": VK_CONTROL,
+            "option": VK_MENU,
+            "alt": VK_MENU,
+            "shift": VK_SHIFT,
+        }[mod_word]
+        _send_vk_chord(mod_vk, ord(key_ch))
+        return f"chord:{mod_word}+{key_ch}"
+
+    # 3. Browser Tabs / Window / Desktop / Lock
+    if norm == "new tab":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "t" using command down')
+        else:
+            _send_vk_chord(VK_CONTROL, ord("T"))
+        return "browser:new_tab"
+    if norm == "close tab":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "w" using command down')
+        else:
+            _send_vk_chord(VK_CONTROL, ord("W"))
+        return "browser:close_tab"
+    if norm == "next tab":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 48 using control down')
+        else:
+            _send_vk_chord(VK_CONTROL, VK_TAB)
+        return "browser:next_tab"
+    if norm == "previous tab":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 48 using {control down, shift down}')
+        else:
+            _send_vk_chord(VK_CONTROL, VK_SHIFT, VK_TAB)
+        return "browser:previous_tab"
+    if norm in ("reload", "refresh"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "r" using command down')
+        else:
+            _tap_vk(VK_F5)
+        return "browser:reload"
+    if norm == "minimize this":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "m" using command down')
+        elif os.name == "nt":
+            hwnd = ctypes.windll.user32.GetForegroundWindow()
+            if hwnd:
+                ctypes.windll.user32.SendMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0)
+        return "window:minimize"
+    if norm in ("close this", "quit this"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "q" using command down')
+        else:
+            _send_vk_chord(VK_MENU, VK_F4)
+        return "window:close"
+    if norm == "show desktop":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 103')
+        else:
+            _send_vk_chord(VK_LWIN, ord("D"))
+        return "system:show_desktop"
+    if norm == "switch window":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 48 using command down')
+        else:
+            _send_vk_chord(VK_MENU, VK_TAB)
+        return "system:switch_window"
+    if norm == "lock screen":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "q" using {command down, control down}')
+        elif os.name == "nt":
+            ctypes.windll.user32.LockWorkStation()
+        return "system:lock_screen"
+
+    # 4. Volume controls (each Windows VK_VOLUME step = 2 points; 5 steps = 10 points)
+    if norm == "volume up":
+        if sys.platform == "darwin":
+            _mac_osascript('set volume output volume ((output volume of (get volume settings)) + 10)')
+        else:
+            _tap_vk(VK_VOLUME_UP, 5)
+        return "audio:volume_up_10"
+    if norm == "volume down":
+        if sys.platform == "darwin":
+            _mac_osascript('set volume output volume ((output volume of (get volume settings)) - 10)')
+        else:
+            _tap_vk(VK_VOLUME_DOWN, 5)
+        return "audio:volume_down_10"
+    if norm in ("mute", "unmute"):
+        if sys.platform == "darwin":
+            flag = "true" if norm == "mute" else "false"
+            _mac_osascript(f"set volume output muted {flag}")
+        else:
+            _tap_vk(VK_VOLUME_MUTE)
+        return f"audio:{norm}"
+    m_vol = re.fullmatch(r"volume\s+(\d{1,3})", norm)
+    if m_vol:
+        pct = max(0, min(100, int(m_vol.group(1))))
+        if sys.platform == "darwin":
+            _mac_osascript(f"set volume output volume {pct}")
+        else:
+            _tap_vk(VK_VOLUME_DOWN, 50)
+            _tap_vk(VK_VOLUME_UP, round(pct / 2))
+        return f"audio:volume_{pct}"
+
+    # 5. Meetings, Websites, Allowlisted Apps
+    if norm == "start a meeting":
+        webbrowser.open("https://meet.new")
+        return "web:meet.new"
+
+    m_go = re.fullmatch(r"open chrome and go to (.+)", norm)
+    if m_go:
+        target = m_go.group(1).strip()
+        url = KNOWN_SITES.get(target) or _normalize_domain(target)
+        if url:
+            webbrowser.open(url)
+            return f"web:{url}"
+
+    m_open = re.fullmatch(r"open (.+)", norm)
+    if m_open:
+        target = m_open.group(1).strip()
+        if target in KNOWN_SITES:
+            webbrowser.open(KNOWN_SITES[target])
+            return f"web:{KNOWN_SITES[target]}"
+        url = _normalize_domain(target)
+        if url:
+            webbrowser.open(url)
+            return f"web:{url}"
+        if _launch_allowlisted_app(target):
+            return f"app:{target}"
+        # Fallback: if not an installed app, open in default browser
+        if re.fullmatch(r"[a-z0-9-]+", target):
+            fallback_url = f"https://{target}.com"
+        else:
+            fallback_url = f"https://www.google.com/search?q={urllib.parse.quote_plus(target)}"
+        webbrowser.open(fallback_url)
+        return f"web:{fallback_url}"
+
+    # Bare domain ("youtube.com" / "youtube dot com")
+    bare_url = _normalize_domain(norm)
+    if bare_url:
+        webbrowser.open(bare_url)
+        return f"web:{bare_url}"
+
+    return None

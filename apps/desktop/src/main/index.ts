@@ -1,0 +1,136 @@
+import { app, BrowserWindow, ipcMain, screen } from "electron";
+import path from "node:path";
+import type { CoreCommand, CoreEvent } from "@orvix/event-contracts";
+import { CoreBridge, resolveCoreBinaryPath } from "./coreBridge";
+
+let mainWindow: BrowserWindow | null = null;
+let pillWindow: BrowserWindow | null = null;
+const bridge = new CoreBridge(resolveCoreBinaryPath());
+
+function rendererUrl(hash = ""): string {
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    return hash ? `${devUrl}#${hash}` : devUrl;
+  }
+  const indexPath = path.resolve(__dirname, "../renderer/index.html");
+  return hash ? `file://${indexPath}#${hash}` : `file://${indexPath}`;
+}
+
+function createMainWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1080,
+    height: 720,
+    minWidth: 880,
+    minHeight: 600,
+    title: "ORVIX",
+    icon: path.resolve(__dirname, "../../build/icon.png"),
+    backgroundColor: "#070709",
+    webPreferences: {
+      preload: path.resolve(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  void mainWindow.loadURL(rendererUrl());
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+}
+
+function setPillBounds(width: number, height: number): void {
+  if (!pillWindow) return;
+  const display = screen.getPrimaryDisplay();
+  const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
+  const y = Math.round(display.workArea.y + display.workArea.height - height - 20);
+  pillWindow.setBounds({ x, y, width, height }, true);
+}
+
+function createPillWindow(): void {
+  const display = screen.getPrimaryDisplay();
+  const width = 240;
+  const height = 56;
+  const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
+  const y = Math.round(display.workArea.y + display.workArea.height - height - 20);
+
+  pillWindow = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    focusable: false,
+    skipTaskbar: true,
+    resizable: false,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.resolve(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  pillWindow.setAlwaysOnTop(true, "screen-saver");
+  void pillWindow.loadURL(rendererUrl("/pill"));
+  pillWindow.on("closed", () => {
+    pillWindow = null;
+  });
+}
+
+function broadcastEvent(ev: CoreEvent): void {
+  if (ev.type === "state_changed") {
+    if (ev.state === "Dictating" || ev.state === "PushListening") {
+      setPillBounds(320, 62);
+    } else if (ev.state === "Finalizing" || ev.state === "Inserting") {
+      setPillBounds(260, 56);
+    } else if (ev.state === "Idle" || ev.state === "WakeListening") {
+      setPillBounds(240, 56);
+    }
+  } else if (ev.type === "transcript_update" && !ev.segment.isFinal) {
+    const len = ev.segment.text.length;
+    if (len > 140) {
+      setPillBounds(580, 152);
+    } else if (len > 40) {
+      setPillBounds(560, 118);
+    } else if (len > 0) {
+      setPillBounds(460, 76);
+    }
+  }
+  mainWindow?.webContents.send("orvix:core-event", ev);
+  pillWindow?.webContents.send("orvix:core-event", ev);
+}
+
+app.whenReady().then(() => {
+  bridge.onEvent(broadcastEvent);
+  bridge.start();
+
+  ipcMain.handle("orvix:send-command", (_e, cmd: CoreCommand) => {
+    bridge.send(cmd);
+  });
+  ipcMain.handle("orvix:get-snapshot", () => ({
+    state: bridge.getState(),
+    settings: bridge.getSettings(),
+  }));
+  ipcMain.handle("orvix:toggle-pill", (_e, visible: boolean) => {
+    if (!pillWindow) return;
+    if (visible) pillWindow.showInactive();
+    else pillWindow.hide();
+  });
+
+  createMainWindow();
+  createPillWindow();
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
+      createPillWindow();
+    }
+  });
+});
+
+app.on("window-all-closed", () => {
+  bridge.stop();
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});

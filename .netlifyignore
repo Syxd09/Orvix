@@ -1,0 +1,10 @@
+.venv/
+models/
+tests/
+native/
+docs/
+node_modules/
+apps/desktop/release/
+apps/desktop/out/
+apps/web/dist/
+.git/

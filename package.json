@@ -1,0 +1,16 @@
+{
+  "name": "orvix",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ORVIX — Local, zero-recurring-cost Windows voice-typing and voice-control desktop application",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace @orvix/desktop run dev",
+    "build": "npm --workspace @orvix/desktop run build",
+    "typecheck": "npm --workspace @orvix/desktop run typecheck",
+    "package:win": "npm --workspace @orvix/desktop run package:win"
+  }
+}

@@ -1,0 +1,138 @@
+import { useEffect, useState } from "react";
+import type { OrvixState } from "@orvix/shared-types";
+import orvixLogo from "../assets/orvix-logo.png";
+
+// 11 symmetric center-peaked bars matching the reference audio-recorder silhouette
+const BAR_COUNT = 11;
+const BAR_WEIGHTS = [0.34, 0.48, 0.64, 0.80, 0.94, 1.0, 0.94, 0.80, 0.64, 0.48, 0.34];
+
+function formatTimer(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+export function FloatingPill() {
+  const [state, setState] = useState<OrvixState>("Idle");
+  const [liveText, setLiveText] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [waveBars, setWaveBars] = useState<number[]>(() => Array(BAR_COUNT).fill(0.12));
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    void window.orvix.getSnapshot().then((snap) => setState(snap.state));
+    return window.orvix.onCoreEvent((ev) => {
+      if (ev.type === "state_changed") {
+        setState(ev.state);
+        if (ev.state === "Dictating") {
+          setElapsedSec(0);
+          setLiveText("");
+          setErrorMsg(null);
+        } else if (ev.state === "Idle" || ev.state === "WakeListening") {
+          setWaveBars(Array(BAR_COUNT).fill(0.12));
+          setLiveText("");
+          setErrorMsg(null);
+        }
+      } else if (ev.type === "audio_level") {
+        const norm = Math.min(1, Math.max(0.12, ev.rms * 15));
+        setWaveBars((prev) => [...prev.slice(1), norm]);
+      } else if (ev.type === "transcript_update") {
+        setLiveText(ev.segment.text);
+      } else if (ev.type === "error") {
+        setErrorMsg(ev.message);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (state !== "Dictating") return;
+    const id = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [state]);
+
+  const isRecording = state === "Dictating" || state === "PushListening";
+  const isFinalizing = state === "Finalizing";
+  const isExpanded = isRecording && liveText.length > 40;
+
+  return (
+    <div className="flex h-full w-full items-center justify-center px-2 py-1">
+      <div
+        className={`liquid-glass-pill flex w-full items-center gap-3 px-3.5 py-2 transition-all duration-150 ${
+          isExpanded ? "rounded-2xl" : "rounded-full"
+        }`}
+        style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+      >
+        {/* User's ORVIX Logo Mark */}
+        <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/95 p-1 shadow-[0_0_12px_rgba(255,255,255,0.22)]">
+          {isRecording && (
+            <span className="absolute -inset-0.5 animate-ping rounded-full bg-white/30" />
+          )}
+          <img
+            src={orvixLogo}
+            alt="ORVIX"
+            className="relative h-5 w-5 object-contain"
+            draggable={false}
+          />
+        </div>
+
+        {/* Audio Recorder Symmetric Waveform (visible when recording or finalizing) */}
+        {(isRecording || isFinalizing) && (
+          <div className="flex h-6 shrink-0 items-center gap-[3.5px]">
+            {waveBars.map((val, idx) => {
+              const level = isRecording
+                ? Math.max(0.22, Math.min(1, val * BAR_WEIGHTS[idx]))
+                : 0.25 + (idx % 2) * 0.15;
+              const heightPx = Math.round(level * 22);
+              const isCenter = idx >= 4 && idx <= 6;
+              return (
+                <span
+                  key={idx}
+                  className={`w-[3px] rounded-full transition-[height,background-color] duration-75 ${
+                    isRecording
+                      ? isCenter || level > 0.55
+                        ? "bg-white"
+                        : "bg-zinc-400"
+                      : "animate-pulse bg-zinc-400"
+                  }`}
+                  style={{ height: `${heightPx}px` }}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {/* Text / Status Area */}
+        <div className="min-w-0 flex-1">
+          {errorMsg ? (
+            <p className="truncate text-xs font-medium text-zinc-200">{errorMsg}</p>
+          ) : isRecording ? (
+            liveText ? (
+              <p className="line-clamp-5 whitespace-pre-wrap break-words text-[13px] font-medium leading-snug text-white">
+                {liveText}
+              </p>
+            ) : (
+              <p className="font-mono text-[11px] font-medium text-zinc-300">
+                {formatTimer(elapsedSec)}
+              </p>
+            )
+          ) : isFinalizing ? (
+            <p className="truncate text-xs font-medium text-zinc-300">Refining...</p>
+          ) : state === "Inserting" ? (
+            <p className="truncate text-xs font-medium text-white">Inserted</p>
+          ) : state === "WakeListening" ? (
+            <p className="truncate text-[13px] font-medium text-zinc-200">Listening...</p>
+          ) : (
+            <p className="truncate text-[13px] font-medium text-zinc-300">Getting ready...</p>
+          )}
+        </div>
+
+        {/* Compact Timer Pill when Dictating with Text */}
+        {isRecording && liveText && (
+          <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-200">
+            {formatTimer(elapsedSec)}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

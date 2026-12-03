@@ -1,0 +1,3 @@
+[build]
+  command = "npm --workspace @orvix/web run build"
+  publish = "apps/web/dist"

@@ -1,0 +1,37 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Models (downloaded at setup, never committed)
+models/*.onnx
+models/*.ort
+models/*.bin
+models/*.pt
+models/*.pth
+models/*.tar.bz2
+models/*.zip
+models/moonshine/
+models/sherpa/
+models/whispercpp/
+models/wake_profile.npz
+
+# Node / Electron
+node_modules/
+dist/
+out/
+apps/desktop/release/
+apps/web/public/downloads/*.exe
+.netlify/
+
+# Rust
+target/
+
+# OS / IDE / Logs
+.DS_Store
+Thumbs.db
+*.log
+tests/performance/results/*.json
+tests/performance/recordings/
+tests/performance/recordings_v2/

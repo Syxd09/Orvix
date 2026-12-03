@@ -1,0 +1,42 @@
+appId: com.orvix.desktop
+productName: ORVIX
+electronVersion: "35.7.5"
+directories:
+  output: release
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: ../../native/orvix-core/python_worker.py
+    to: worker/python_worker.py
+  - from: ../../native/orvix-core/commands.py
+    to: worker/commands.py
+  - from: ../../tests/performance/benchmark_asr.py
+    to: worker/benchmark_asr.py
+win:
+  icon: build/icon.ico
+  target:
+    - nsis
+  artifactName: ORVIX-Setup-${version}.${ext}
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  artifactName: ORVIX-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

@@ -1,0 +1,36 @@
+{
+  "name": "@orvix/desktop",
+  "version": "0.1.0",
+  "description": "ORVIX local voice typing and voice control desktop application",
+  "author": "ORVIX",
+  "private": true,
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "vite --config vite.config.ts",
+    "build:packages": "npm --workspace @orvix/shared-types run build && npm --workspace @orvix/event-contracts run build",
+    "build:main": "tsc -p tsconfig.main.json",
+    "build:renderer": "vite build --config vite.config.ts",
+    "build": "npm run build:packages && npm run build:main && npm run build:renderer",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit",
+    "start": "npm run build && electron .",
+    "package:win": "npm run build && electron-builder --win",
+    "package:mac": "npm run build && electron-builder --mac"
+  },
+  "dependencies": {
+    "@orvix/event-contracts": "*",
+    "@orvix/shared-types": "*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}
