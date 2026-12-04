@@ -399,7 +399,20 @@ class OrvixWorker:
                 self._set_state(self._ready_state(), "cleared_by_voice")
                 return
 
-            cmd_action = try_execute_command(final_text)
+            if self.dictation_source == "wake_word":
+                final_text = re.sub(
+                    rf"^\s*{re.escape(self.wake_phrase)}[\s,.:;-]*",
+                    "",
+                    final_text,
+                    count=1,
+                    flags=re.IGNORECASE,
+                ).strip()
+                if not final_text:
+                    self._set_state(self._ready_state(), "wake_word_only")
+                    return
+                cmd_action = None
+            else:
+                cmd_action = try_execute_command(final_text)
             emit(
                 {
                     "type": "transcript_update",
@@ -552,23 +565,32 @@ class OrvixWorker:
                         except Exception:
                             pass
                     emit({"type": "wake_debug", "heard": heard, "similarity": round(sim, 3)})
-                    # In WakeListening, require an explicit assistant/wake prefix (or explicit "exit/quit/close orvix")
-                    # before executing standalone commands so ambient audio cannot trigger destructive actions.
-                    has_prefix = bool(
-                        re.match(
-                            rf"^(orvix|infina|exit\s+orvix|quit\s+orvix|close\s+orvix|{re.escape(self.wake_phrase)})\b",
-                            heard,
+                    wake_match = re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) if heard else None
+                    if wake_match or sim >= 0.84:
+                        after_wake = (
+                            re.sub(
+                                rf"^.*?\b{re.escape(self.wake_phrase)}\b[\s,.:;-]*",
+                                "",
+                                heard,
+                                count=1,
+                            ).strip()
+                            if wake_match
+                            else ""
                         )
-                    )
-                    cmd_action = try_execute_command(heard) if (heard and has_prefix) else None
-                    if cmd_action == "app:exit_orvix":
-                        self.shutdown_and_exit()
-                        return
-                    if cmd_action:
-                        emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
-                    elif re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) or sim >= 0.84:
                         self.start_dictation(source="wake_word")
+                        if after_wake:
+                            with self.lock:
+                                self.recorded_chunks.append(audio_seg)
+                            self.moonshine.feed_audio(audio_seg)
+                            self.dictation_had_speech = True
                         dictation_silence_frames = 0
+                    elif heard:
+                        cmd_action = try_execute_command(heard)
+                        if cmd_action == "app:exit_orvix":
+                            self.shutdown_and_exit()
+                            return
+                        if cmd_action:
+                            emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
                 elif wake_silence_frames >= 10:
                     wake_chunks.clear()
                     wake_active_frames = 0
