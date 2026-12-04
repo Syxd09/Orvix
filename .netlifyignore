@@ -4,7 +4,7 @@ tests/
 native/
 docs/
 node_modules/
-apps/desktop/release/
-apps/desktop/out/
+apps/desktop/
 apps/web/dist/
+apps/web/public/downloads/
 .git/
