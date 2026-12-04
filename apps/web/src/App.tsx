@@ -58,9 +58,8 @@ export function App() {
             <a href="#pricing" className="hover:text-white">Pricing</a>
           </div>
           <a
-            href="https://github.com/Syxd09/Orvix/releases"
-            target="_blank"
-            rel="noreferrer"
+            href="https://orvix-voice.web.app/downloads/ORVIX-Setup-0.1.0-win.zip"
+            download="ORVIX-Setup-0.1.0-win.zip"
             className="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
           >
             Download
@@ -114,9 +113,8 @@ export function App() {
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
           <a
-            href="https://github.com/Syxd09/Orvix/releases"
-            target="_blank"
-            rel="noreferrer"
+            href="https://orvix-voice.web.app/downloads/ORVIX-Setup-0.1.0-win.zip"
+            download="ORVIX-Setup-0.1.0-win.zip"
             className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-black shadow-[0_0_28px_rgba(255,255,255,0.22)] transition hover:bg-zinc-200"
           >
             Download for Windows (.zip)
@@ -223,9 +221,8 @@ export function App() {
           </ul>
           <div className="mt-7 flex flex-col gap-2.5">
             <a
-              href="https://github.com/Syxd09/Orvix/releases"
-              target="_blank"
-              rel="noreferrer"
+              href="https://orvix-voice.web.app/downloads/ORVIX-Setup-0.1.0-win.zip"
+              download="ORVIX-Setup-0.1.0-win.zip"
               className="inline-block w-full rounded-full bg-white py-3 text-xs font-semibold text-black transition hover:bg-zinc-200"
             >
               Download for Windows (.zip)
