@@ -33,4 +33,5 @@ export type CoreEvent =
   | { type: "audio_devices"; devices: AudioDeviceInfo[] }
   | { type: "wake_enrolled"; sampleCount: number }
   | { type: "wake_debug"; heard: string; similarity: number }
+  | { type: "exit_app"; reason?: string }
   | { type: "error"; code: string; message: string };

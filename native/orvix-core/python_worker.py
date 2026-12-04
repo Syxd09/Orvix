@@ -409,6 +409,9 @@ class OrvixWorker:
                     },
                 }
             )
+            if cmd_action == "app:exit_orvix":
+                self.shutdown_and_exit()
+                return
             if cmd_action:
                 emit({"type": "text_inserted", "text": final_text, "targetApp": cmd_action})
             else:
@@ -422,6 +425,22 @@ class OrvixWorker:
                     emit({"type": "text_inserted", "text": final_text, "targetApp": target_title})
 
         self._set_state(self._ready_state())
+
+    def shutdown_and_exit(self) -> None:
+        emit({"type": "exit_app", "reason": "voice_command"})
+        with self.lock:
+            if self.stream is not None:
+                try:
+                    self.stream.stop()
+                    self.stream.close()
+                except Exception:
+                    pass
+                self.stream = None
+        try:
+            self.moonshine.close()
+        except Exception:
+            pass
+        os._exit(0)
 
     def cancel_session(self) -> None:
         with self.lock:
@@ -530,10 +549,18 @@ class OrvixWorker:
                         except Exception:
                             pass
                     emit({"type": "wake_debug", "heard": heard, "similarity": round(sim, 3)})
-                    # In WakeListening, require an explicit assistant/wake prefix before executing standalone commands
-                    # so ambient audio or speakers cannot trigger destructive actions.
-                    has_prefix = bool(re.match(rf"^(orvix|infina|{re.escape(self.wake_phrase)})\b", heard))
+                    # In WakeListening, require an explicit assistant/wake prefix (or explicit "exit/quit/close orvix")
+                    # before executing standalone commands so ambient audio cannot trigger destructive actions.
+                    has_prefix = bool(
+                        re.match(
+                            rf"^(orvix|infina|exit\s+orvix|quit\s+orvix|close\s+orvix|{re.escape(self.wake_phrase)})\b",
+                            heard,
+                        )
+                    )
                     cmd_action = try_execute_command(heard) if (heard and has_prefix) else None
+                    if cmd_action == "app:exit_orvix":
+                        self.shutdown_and_exit()
+                        return
                     if cmd_action:
                         emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
                     elif re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) or sim >= 0.84:

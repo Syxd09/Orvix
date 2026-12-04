@@ -168,6 +168,13 @@ function createPillWindow(): void {
 }
 
 function broadcastEvent(ev: CoreEvent): void {
+  if (ev.type === "exit_app") {
+    bridge.stop();
+    if (pillWindow && !pillWindow.isDestroyed()) pillWindow.destroy();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
+    app.quit();
+    return;
+  }
   if (ev.type === "state_changed") {
     if (ev.state === "Dictating" || ev.state === "PushListening") {
       setPillBounds(320, 62);

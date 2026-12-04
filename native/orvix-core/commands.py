@@ -231,6 +231,18 @@ def try_execute_command(raw_text: str) -> str | None:
         else:
             _send_vk_chord(VK_CONTROL, ord("A"))
         return "edit:select_all"
+    if norm in ("copy", "copy that", "copy this", "copy it"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "c" using command down')
+        else:
+            _send_vk_chord(VK_CONTROL, ord("C"))
+        return "edit:copy"
+    if norm in ("paste", "paste it", "paste that", "paste this"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "v" using command down')
+        else:
+            _send_vk_chord(VK_CONTROL, ord("V"))
+        return "edit:paste"
     if norm in ("select the line", "select line"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 123 using command down\ntell application "System Events" to key code 124 using {command down, shift down}')
@@ -333,6 +345,8 @@ def try_execute_command(raw_text: str) -> str | None:
             if hwnd:
                 ctypes.windll.user32.SendMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0)
         return "window:minimize"
+    if norm in ("exit", "exit orvix", "quit orvix", "close orvix"):
+        return "app:exit_orvix"
     if norm == "close this":
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to keystroke "w" using command down')

@@ -23,9 +23,9 @@ const HOW_IT_WORKS = [
 
 const COMMAND_GROUPS = [
   { cat: "Submit & Keys", items: ["“send it” / “enter”", "“new line” / “new paragraph”", "“press escape” / “next field”"] },
-  { cat: "Chords & Editing", items: ["“press command c” (Ctrl+C)", "“select all” / “the line”", "“delete the last word” / “start over”"] },
+  { cat: "Chords & Editing", items: ["“select all” / “copy” / “paste”", "“press command c” (Ctrl+C)", "“delete the last word” / “start over”"] },
   { cat: "Apps & Web", items: ["“open Slack” / “open Cursor”", "“open Gmail” / “youtube dot com”", "“start a meeting” (meet.new)"] },
-  { cat: "System & Audio", items: ["“new tab” / “close tab” / “reload”", "“volume up” / “volume 50” / “mute”", "“minimize this” / “lock screen”"] },
+  { cat: "System & Audio", items: ["“new tab” / “close tab” / “reload”", "“volume up” / “volume 50” / “mute”", "“exit orvix” (quit app) / “lock screen”"] },
 ];
 
 export function App() {
