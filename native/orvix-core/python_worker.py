@@ -704,30 +704,11 @@ def main() -> None:
                         ctypes.c_uint,
                     ]
                     u32.SetWindowPos.restype = wintypes.BOOL
-                    u32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
-                    u32.GetWindowRect.restype = wintypes.BOOL
-                    gdi32 = ctypes.windll.gdi32
-                    gdi32.CreateRoundRectRgn.argtypes = [
-                        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                        ctypes.c_int, ctypes.c_int,
-                    ]
-                    gdi32.CreateRoundRectRgn.restype = wintypes.HANDLE
-                    u32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HANDLE, wintypes.BOOL]
-                    u32.SetWindowRgn.restype = ctypes.c_int
 
                     style = u32.GetWindowLongPtrW(hwnd, -16)  # GWL_STYLE
                     new_style = (style & ~0x00CF0000) | 0x80000000  # ~WS_OVERLAPPEDWINDOW | WS_POPUP
                     u32.SetWindowLongPtrW(hwnd, -16, new_style)
                     u32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
-
-                    rect = wintypes.RECT()
-                    if u32.GetWindowRect(hwnd, ctypes.byref(rect)):
-                        w = max(1, rect.right - rect.left)
-                        h = max(1, rect.bottom - rect.top)
-                        radius = h if h <= 110 else max(24, int(h * 0.28))
-                        rgn = gdi32.CreateRoundRectRgn(0, 0, w + 1, h + 1, radius, radius)
-                        if rgn:
-                            u32.SetWindowRgn(hwnd, rgn, True)
             except Exception:
                 pass
         elif ctype == "update_settings":
