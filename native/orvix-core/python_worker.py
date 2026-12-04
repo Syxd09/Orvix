@@ -691,7 +691,8 @@ def main() -> None:
                     u32.GetWindowThreadProcessId.restype = wintypes.DWORD
                     pid = wintypes.DWORD(0)
                     u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                    if pid.value != os.getppid():
+                    expected_pid = int(os.environ.get("ORVIX_MAIN_PID", "0") or "0")
+                    if expected_pid and pid.value != expected_pid:
                         continue
                     u32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
                     u32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
