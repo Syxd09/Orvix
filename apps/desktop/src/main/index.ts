@@ -34,6 +34,9 @@ function createMainWindow(): void {
   void mainWindow.loadURL(rendererUrl());
   mainWindow.on("closed", () => {
     mainWindow = null;
+    if (pillWindow && !pillWindow.isDestroyed()) {
+      pillWindow.close();
+    }
   });
 }
 
@@ -64,10 +67,13 @@ function createPillWindow(): void {
     y,
     title: "",
     frame: false,
+    thickFrame: false,
     transparent: true,
     roundedCorners: false,
     alwaysOnTop: true,
     focusable: false,
+    minimizable: false,
+    maximizable: false,
     skipTaskbar: true,
     resizable: false,
     hasShadow: false,
@@ -75,6 +81,7 @@ function createPillWindow(): void {
       preload: path.resolve(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
   pillWindow.setMenuBarVisibility(false);
