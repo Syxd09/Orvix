@@ -106,15 +106,17 @@ export function FloatingPill() {
         {/* Transparent ORVIX Logo (no white circle background) */}
         <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
           {state === "WakeListening" && (
-            <span className="animate-wake-halo absolute inset-0 rounded-full bg-white/15 blur-[3px]" />
+            <span className="animate-wake-halo absolute inset-0 rounded-full bg-gradient-to-tr from-pink-400/35 to-sky-400/35" />
           )}
           {isRecording && (
-            <span className="absolute -inset-0.5 animate-ping rounded-full bg-white/25" />
+            <span className="animate-record-ring absolute -inset-1 rounded-full bg-gradient-to-tr from-pink-400/45 to-sky-400/45" />
           )}
           <img
             src={orvixLogo}
             alt="ORVIX"
-            className="relative h-5 w-5 object-contain drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)] transition-transform duration-300"
+            className={`relative h-5 w-5 object-contain drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              isRecording ? "scale-110" : "scale-100"
+            }`}
             draggable={false}
           />
         </div>
@@ -123,7 +125,7 @@ export function FloatingPill() {
         <PillWaveform isRecording={isRecording} isFinalizing={isFinalizing} />
 
         {/* Text / Status Area with smooth state swap */}
-        <div className="min-w-0 flex-1 transition-opacity duration-200">
+        <div key={state} className="animate-state-swap min-w-0 flex-1">
           {errorMsg ? (
             <p className="truncate text-[10px] font-medium text-zinc-200">{errorMsg}</p>
           ) : isRecording ? (
