@@ -256,6 +256,12 @@ def try_execute_command(raw_text: str) -> str | None:
         else:
             _send_vk_chord(VK_CONTROL, VK_SHIFT, VK_LEFT)
         return "edit:select_last_word"
+    if norm in ("delete", "delete it", "delete that", "backspace"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 51')
+        else:
+            _tap_vk(VK_BACK)
+        return "edit:delete"
     if norm in ("delete the last word", "delete last word"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 51 using option down')

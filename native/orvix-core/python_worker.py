@@ -46,9 +46,9 @@ MODELS_DIR = Path(os.environ.get("ORVIX_MODELS_DIR", str(_DEFAULT_MODELS_DIR)))
 from commands import try_execute_command  # noqa: E402
 
 VK_RMENU = 0xA5  # Windows Right Alt
-SPEECH_GATE_DBFS = -36.0
-WAKE_GATE_DBFS = -44.0
-MIN_SPEECH_FRAMES = 4  # ~120 ms of speech above noise gate
+SPEECH_GATE_DBFS = -42.0
+WAKE_GATE_DBFS = -52.0
+MIN_SPEECH_FRAMES = 3  # ~90 ms of speech above noise gate
 WAKE_PROFILE_PATH = MODELS_DIR / "wake_profile.npz"
 
 # --- Win32 SendInput structs for Unicode text insertion ---
@@ -510,6 +510,7 @@ class OrvixWorker:
 
     def feed_loop(self) -> None:
         last_level_ts = 0.0
+        wake_pre_roll: list[np.ndarray] = []
         wake_chunks: list[np.ndarray] = []
         wake_active_frames = 0
         wake_silence_frames = 0
@@ -528,12 +529,19 @@ class OrvixWorker:
 
             if self.state == "WakeListening":
                 if is_wake_speech:
+                    if wake_active_frames == 0 and wake_pre_roll:
+                        wake_chunks.extend(wake_pre_roll)
+                        wake_pre_roll.clear()
                     wake_chunks.append(chunk)
                     wake_active_frames += 1
                     wake_silence_frames = 0
                 elif wake_active_frames > 0:
                     wake_chunks.append(chunk)
                     wake_silence_frames += 1
+                else:
+                    wake_pre_roll.append(chunk)
+                    if len(wake_pre_roll) > 5:
+                        wake_pre_roll.pop(0)
 
                 # Trigger lightweight wake check after short pause or 1.5s max buffer
                 if wake_active_frames >= 3 and (wake_silence_frames >= 4 or len(wake_chunks) >= 50):
@@ -566,17 +574,13 @@ class OrvixWorker:
                             pass
                     emit({"type": "wake_debug", "heard": heard, "similarity": round(sim, 3)})
                     wake_match = re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) if heard else None
-                    if wake_match or sim >= 0.84:
-                        after_wake = (
-                            re.sub(
-                                rf"^.*?\b{re.escape(self.wake_phrase)}\b[\s,.:;-]*",
-                                "",
-                                heard,
-                                count=1,
-                            ).strip()
-                            if wake_match
-                            else ""
-                        )
+                    if wake_match:
+                        after_wake = re.sub(
+                            rf"^.*?\b{re.escape(self.wake_phrase)}\b[\s,.:;-]*",
+                            "",
+                            heard,
+                            count=1,
+                        ).strip()
                         self.start_dictation(source="wake_word")
                         if after_wake:
                             with self.lock:
@@ -591,6 +595,12 @@ class OrvixWorker:
                             return
                         if cmd_action:
                             emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
+                        elif sim >= 0.88:
+                            self.start_dictation(source="wake_word")
+                            dictation_silence_frames = 0
+                    elif sim >= 0.88:
+                        self.start_dictation(source="wake_word")
+                        dictation_silence_frames = 0
                 elif wake_silence_frames >= 10:
                     wake_chunks.clear()
                     wake_active_frames = 0
