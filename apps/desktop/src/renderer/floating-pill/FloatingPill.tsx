@@ -57,27 +57,34 @@ export function FloatingPill() {
   return (
     <div className="flex h-full w-full items-center justify-center px-2 py-1">
       <div
-        className={`liquid-glass-pill flex w-full items-center gap-3 px-3.5 py-2 transition-all duration-150 ${
+        className={`liquid-glass-pill animate-pill-enter flex w-full items-center gap-3 px-3.5 py-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isExpanded ? "rounded-2xl" : "rounded-full"
+        } ${
+          isRecording
+            ? "border-white/30 shadow-[0_0_26px_rgba(255,255,255,0.12),0_18px_42px_rgba(0,0,0,0.85)]"
+            : ""
         }`}
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >
-        {/* User's ORVIX Logo Mark */}
-        <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/95 p-1 shadow-[0_0_12px_rgba(255,255,255,0.22)]">
+        {/* Transparent ORVIX Logo (no white circle background) */}
+        <div className="relative flex h-7 w-7 shrink-0 items-center justify-center">
+          {state === "WakeListening" && (
+            <span className="animate-wake-halo absolute inset-0 rounded-full bg-white/15 blur-[3px]" />
+          )}
           {isRecording && (
-            <span className="absolute -inset-0.5 animate-ping rounded-full bg-white/30" />
+            <span className="absolute -inset-0.5 animate-ping rounded-full bg-white/25" />
           )}
           <img
             src={orvixLogo}
             alt="ORVIX"
-            className="relative h-5 w-5 object-contain"
+            className="relative h-6 w-6 object-contain drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)] transition-transform duration-300"
             draggable={false}
           />
         </div>
 
-        {/* Audio Recorder Symmetric Waveform (visible when recording or finalizing) */}
+        {/* Audio Recorder Symmetric Waveform (smooth reveal when recording or finalizing) */}
         {(isRecording || isFinalizing) && (
-          <div className="flex h-6 shrink-0 items-center gap-[3.5px]">
+          <div className="animate-state-swap flex h-6 shrink-0 items-center gap-[3.5px]">
             {waveBars.map((val, idx) => {
               const level = isRecording
                 ? Math.max(0.22, Math.min(1, val * BAR_WEIGHTS[idx]))
@@ -101,8 +108,8 @@ export function FloatingPill() {
           </div>
         )}
 
-        {/* Text / Status Area */}
-        <div className="min-w-0 flex-1">
+        {/* Text / Status Area with smooth state swap */}
+        <div key={state} className="animate-state-swap min-w-0 flex-1">
           {errorMsg ? (
             <p className="truncate text-xs font-medium text-zinc-200">{errorMsg}</p>
           ) : isRecording ? (
@@ -128,7 +135,7 @@ export function FloatingPill() {
 
         {/* Compact Timer Pill when Dictating with Text */}
         {isRecording && liveText && (
-          <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-200">
+          <span className="animate-state-swap shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-200">
             {formatTimer(elapsedSec)}
           </span>
         )}

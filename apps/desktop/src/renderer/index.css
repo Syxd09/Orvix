@@ -66,3 +66,50 @@ body,
     inset 0 2px 10px rgba(0, 0, 0, 0.85),
     0 1px 0 rgba(255, 255, 255, 0.06);
 }
+
+@keyframes pillEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stateSwap {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes wakeHalo {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.12);
+  }
+}
+
+.animate-pill-enter {
+  animation: pillEnter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-state-swap {
+  animation: stateSwap 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-wake-halo {
+  animation: wakeHalo 2.4s ease-in-out infinite;
+}

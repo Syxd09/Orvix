@@ -23,7 +23,7 @@ function createMainWindow(): void {
     minWidth: 880,
     minHeight: 600,
     title: "ORVIX",
-    icon: path.resolve(__dirname, "../../build/icon.png"),
+    icon: path.resolve(__dirname, "../../build/icon.ico"),
     backgroundColor: "#070709",
     webPreferences: {
       preload: path.resolve(__dirname, "../preload/index.js"),
@@ -125,6 +125,9 @@ function broadcastEvent(ev: CoreEvent): void {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === "win32") {
+    app.setAppUserModelId("com.orvix.desktop");
+  }
   Menu.setApplicationMenu(null);
   bridge.onEvent(broadcastEvent);
   bridge.start();
