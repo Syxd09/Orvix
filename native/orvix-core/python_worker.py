@@ -356,91 +356,90 @@ class OrvixWorker:
             chunks_snapshot = list(self.recorded_chunks)
             self.recorded_chunks.clear()
 
-        moonshine_final = _clean_asr_artifacts(self.moonshine.finish())
-        final_text = ""
-        used_engine = "moonshine-small"
+        try:
+            moonshine_final = _clean_asr_artifacts(self.moonshine.finish())
+            final_text = ""
+            used_engine = "moonshine-small"
 
-        if chunks_snapshot:
-            full_audio = np.concatenate(chunks_snapshot)
-            trimmed_audio, active_frames = _trim_leading_trailing_silence(full_audio)
-            if active_frames < MIN_SPEECH_FRAMES:
-                # Only background noise or accidental key tap — discard safely.
-                self._set_state(self._ready_state(), "no_speech_detected")
-                return
-
-            final_text = moonshine_final
-            dur_s = len(trimmed_audio) / SAMPLE_RATE
-            if self.whisper is not None and dur_s >= 2.0:
-                try:
-                    segs = self.whisper.transcribe(trimmed_audio)
-                    w_text = _clean_asr_artifacts(" ".join(s.text.strip() for s in segs))
-                    if w_text:
-                        final_text = w_text
-                        used_engine = "whisper.cpp-base.en-q5_1"
-                except Exception as exc:
-                    emit({"type": "error", "code": "WHISPER_ERR", "message": str(exc)})
-
-        if final_text:
-            # Handle trailing editing/submit phrases spoken at the end of a dictation
-            trailing_enter = False
-            m_tail_del = re.match(r"^(.*?)[,\s]+delete the last word[.!?]*$", final_text, re.IGNORECASE)
-            if m_tail_del:
-                words = m_tail_del.group(1).strip().split()
-                final_text = " ".join(words[:-1]) if words else ""
-            m_tail_clear = re.match(r"^(.*?)[,\s]+(start over|delete the whole line)[.!?]*$", final_text, re.IGNORECASE)
-            if m_tail_clear:
-                final_text = ""
-            m_tail_send = re.match(r"^(.*?)[,\s]+(send it|press enter|enter|submit)[.!?]*$", final_text, re.IGNORECASE)
-            if m_tail_send and m_tail_send.group(1).strip():
-                final_text = m_tail_send.group(1).strip()
-                trailing_enter = True
-
-            if not final_text:
-                self._set_state(self._ready_state(), "cleared_by_voice")
-                return
-
-            if self.dictation_source == "wake_word":
-                final_text = re.sub(
-                    rf"^\s*{re.escape(self.wake_phrase)}[\s,.:;-]*",
-                    "",
-                    final_text,
-                    count=1,
-                    flags=re.IGNORECASE,
-                ).strip()
-                if not final_text:
-                    self._set_state(self._ready_state(), "wake_word_only")
+            if chunks_snapshot:
+                full_audio = np.concatenate(chunks_snapshot)
+                trimmed_audio, active_frames = _trim_leading_trailing_silence(full_audio)
+                if active_frames < MIN_SPEECH_FRAMES:
                     return
-                cmd_action = None
-            else:
-                cmd_action = try_execute_command(final_text)
-            emit(
-                {
-                    "type": "transcript_update",
-                    "segment": {
-                        "text": f"[CMD] {final_text}" if cmd_action else final_text,
-                        "isStable": True,
-                        "isFinal": True,
-                        "engine": used_engine,
-                        "timestampMs": int(time.time() * 1000),
-                    },
-                }
-            )
-            if cmd_action == "app:exit_orvix":
-                self.shutdown_and_exit()
-                return
-            if cmd_action:
-                emit({"type": "text_inserted", "text": final_text, "targetApp": cmd_action})
-            else:
-                target_title = _get_foreground_title()
-                is_self_window = target_title.lower() in ("orvix", "electron")
-                if target_title and not is_self_window:
-                    self._set_state("Inserting")
-                    _send_unicode_text(final_text)
-                    if trailing_enter:
-                        try_execute_command("enter")
-                    emit({"type": "text_inserted", "text": final_text, "targetApp": target_title})
 
-        self._set_state(self._ready_state())
+                final_text = moonshine_final
+                dur_s = len(trimmed_audio) / SAMPLE_RATE
+                if self.whisper is not None and dur_s >= 2.0:
+                    try:
+                        segs = self.whisper.transcribe(trimmed_audio)
+                        w_text = _clean_asr_artifacts(" ".join(s.text.strip() for s in segs))
+                        if w_text:
+                            final_text = w_text
+                            used_engine = "whisper.cpp-base.en-q5_1"
+                    except Exception as exc:
+                        emit({"type": "error", "code": "WHISPER_ERR", "message": str(exc)})
+
+            if final_text:
+                # Handle trailing editing/submit phrases spoken at the end of a dictation
+                trailing_enter = False
+                m_tail_del = re.match(r"^(.*?)[,\s]+delete the last word[.!?]*$", final_text, re.IGNORECASE)
+                if m_tail_del:
+                    words = m_tail_del.group(1).strip().split()
+                    final_text = " ".join(words[:-1]) if words else ""
+                m_tail_clear = re.match(r"^(.*?)[,\s]+(start over|delete the whole line)[.!?]*$", final_text, re.IGNORECASE)
+                if m_tail_clear:
+                    final_text = ""
+                m_tail_send = re.match(r"^(.*?)[,\s]+(send it|press enter|enter|submit)[.!?]*$", final_text, re.IGNORECASE)
+                if m_tail_send and m_tail_send.group(1).strip():
+                    final_text = m_tail_send.group(1).strip()
+                    trailing_enter = True
+
+                if not final_text:
+                    return
+
+                if self.dictation_source == "wake_word":
+                    final_text = re.sub(
+                        rf"^\s*{re.escape(self.wake_phrase)}[\s,.:;-]*",
+                        "",
+                        final_text,
+                        count=1,
+                        flags=re.IGNORECASE,
+                    ).strip()
+                    if not final_text:
+                        return
+                    cmd_action = None
+                else:
+                    cmd_action = try_execute_command(final_text)
+                emit(
+                    {
+                        "type": "transcript_update",
+                        "segment": {
+                            "text": f"[CMD] {final_text}" if cmd_action else final_text,
+                            "isStable": True,
+                            "isFinal": True,
+                            "engine": used_engine,
+                            "timestampMs": int(time.time() * 1000),
+                        },
+                    }
+                )
+                if cmd_action == "app:exit_orvix":
+                    self.shutdown_and_exit()
+                    return
+                if cmd_action:
+                    emit({"type": "text_inserted", "text": final_text, "targetApp": cmd_action})
+                else:
+                    target_title = _get_foreground_title()
+                    is_self_window = target_title.lower() in ("orvix", "electron")
+                    if target_title and not is_self_window:
+                        self._set_state("Inserting")
+                        _send_unicode_text(final_text)
+                        if trailing_enter:
+                            try_execute_command("enter")
+                        emit({"type": "text_inserted", "text": final_text, "targetApp": target_title})
+        except Exception as exc:
+            emit({"type": "error", "code": "STOP_DICTATION_ERR", "message": str(exc)})
+        finally:
+            self._set_state(self._ready_state())
 
     def shutdown_and_exit(self) -> None:
         emit({"type": "exit_app", "reason": "voice_command"})
@@ -522,116 +521,124 @@ class OrvixWorker:
             except queue.Empty:
                 continue
 
-            rms = float(np.sqrt(np.mean(chunk**2)))
-            db = 20.0 * np.log10(max(rms, 1e-9))
-            is_speech = db > SPEECH_GATE_DBFS
-            is_wake_speech = db > WAKE_GATE_DBFS
+            try:
+                rms = float(np.sqrt(np.mean(chunk**2)))
+                db = 20.0 * np.log10(max(rms, 1e-9))
+                is_speech = db > SPEECH_GATE_DBFS
+                is_wake_speech = db > WAKE_GATE_DBFS
 
-            if self.state == "WakeListening":
-                if is_wake_speech:
-                    if wake_active_frames == 0 and wake_pre_roll:
-                        wake_chunks.extend(wake_pre_roll)
-                        wake_pre_roll.clear()
-                    wake_chunks.append(chunk)
-                    wake_active_frames += 1
-                    wake_silence_frames = 0
-                elif wake_active_frames > 0:
-                    wake_chunks.append(chunk)
-                    wake_silence_frames += 1
-                else:
-                    wake_pre_roll.append(chunk)
-                    if len(wake_pre_roll) > 5:
-                        wake_pre_roll.pop(0)
+                if self.state == "WakeListening":
+                    if is_wake_speech:
+                        if wake_active_frames == 0 and wake_pre_roll:
+                            wake_chunks.extend(wake_pre_roll)
+                            wake_pre_roll.clear()
+                        wake_chunks.append(chunk)
+                        wake_active_frames += 1
+                        wake_silence_frames = 0
+                    elif wake_active_frames > 0:
+                        wake_chunks.append(chunk)
+                        wake_silence_frames += 1
+                    else:
+                        wake_pre_roll.append(chunk)
+                        if len(wake_pre_roll) > 5:
+                            wake_pre_roll.pop(0)
 
-                # Trigger lightweight wake check after short pause or 1.5s max buffer
-                if wake_active_frames >= 3 and (wake_silence_frames >= 4 or len(wake_chunks) >= 50):
-                    audio_seg = np.concatenate(wake_chunks)
-                    wake_chunks.clear()
-                    wake_active_frames = 0
-                    wake_silence_frames = 0
+                    # Trigger lightweight wake check after short pause or 1.5s max buffer
+                    if wake_active_frames >= 3 and (wake_silence_frames >= 4 or len(wake_chunks) >= 50):
+                        audio_seg = np.concatenate(wake_chunks)
+                        wake_chunks.clear()
+                        wake_active_frames = 0
+                        wake_silence_frames = 0
 
-                    if self.enrolling_wake:
-                        emb = _extract_wake_embedding(audio_seg)
-                        if emb is not None:
-                            self.enroll_samples.append(emb)
-                            emit({"type": "wake_enrolled", "sampleCount": len(self.enroll_samples)})
-                            if len(self.enroll_samples) >= 3:
-                                WAKE_PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
-                                np.savez(WAKE_PROFILE_PATH, *self.enroll_samples)
-                                self.wake_templates = list(self.enroll_samples)
-                                self.enrolling_wake = False
-                        continue
+                        if self.enrolling_wake:
+                            emb = _extract_wake_embedding(audio_seg)
+                            if emb is not None:
+                                self.enroll_samples.append(emb)
+                                emit({"type": "wake_enrolled", "sampleCount": len(self.enroll_samples)})
+                                if len(self.enroll_samples) >= 3:
+                                    WAKE_PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+                                    np.savez(WAKE_PROFILE_PATH, *self.enroll_samples)
+                                    self.wake_templates = list(self.enroll_samples)
+                                    self.enrolling_wake = False
+                            continue
 
-                    sim = self._match_wake_template(audio_seg)
-                    heard = ""
-                    if self.wake_transcriber is not None:
-                        try:
-                            tr = self.wake_transcriber.transcribe_without_streaming(
-                                audio_seg.tolist(), SAMPLE_RATE
-                            )
-                            heard = " ".join(ln.text for ln in tr.lines).strip().lower()
-                        except Exception:
-                            pass
-                    emit({"type": "wake_debug", "heard": heard, "similarity": round(sim, 3)})
-                    wake_match = re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) if heard else None
-                    if wake_match:
-                        after_wake = re.sub(
-                            rf"^.*?\b{re.escape(self.wake_phrase)}\b[\s,.:;-]*",
-                            "",
-                            heard,
-                            count=1,
-                        ).strip()
-                        self.start_dictation(source="wake_word")
-                        if after_wake:
-                            with self.lock:
-                                self.recorded_chunks.append(audio_seg)
-                            self.moonshine.feed_audio(audio_seg)
-                            self.dictation_had_speech = True
-                        dictation_silence_frames = 0
-                    elif heard:
-                        cmd_action = try_execute_command(heard)
-                        if cmd_action == "app:exit_orvix":
-                            self.shutdown_and_exit()
-                            return
-                        if cmd_action:
-                            emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
-                        elif sim >= 0.88:
+                        sim = self._match_wake_template(audio_seg)
+                        heard = ""
+                        if self.wake_transcriber is not None:
+                            try:
+                                seg_for_asr = audio_seg
+                                if len(seg_for_asr) < int(0.7 * SAMPLE_RATE):
+                                    seg_for_asr = np.concatenate([seg_for_asr, np.zeros(int(0.25 * SAMPLE_RATE), dtype=np.float32)])
+                                tr = self.wake_transcriber.transcribe_without_streaming(
+                                    seg_for_asr.tolist(), SAMPLE_RATE
+                                )
+                                heard = " ".join(ln.text for ln in tr.lines).strip().lower()
+                            except Exception:
+                                pass
+                        emit({"type": "wake_debug", "heard": heard, "similarity": round(sim, 3)})
+                        wake_match = re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) if heard else None
+                        if not wake_match and self.wake_phrase == "type" and heard and len(heard.split()) <= 2:
+                            wake_match = re.search(r"\b(typed|types|tight|pipe|tape)\b", heard)
+                        if wake_match:
+                            after_wake = re.sub(
+                                rf"^.*?\b{re.escape(wake_match.group(0))}\b[\s,.:;-]*",
+                                "",
+                                heard,
+                                count=1,
+                            ).strip()
+                            self.start_dictation(source="wake_word")
+                            if after_wake:
+                                with self.lock:
+                                    self.recorded_chunks.append(audio_seg)
+                                self.moonshine.feed_audio(audio_seg)
+                                self.dictation_had_speech = True
+                            dictation_silence_frames = 0
+                        elif heard:
+                            cmd_action = try_execute_command(heard)
+                            if cmd_action == "app:exit_orvix":
+                                self.shutdown_and_exit()
+                                return
+                            if cmd_action:
+                                emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
+                            elif sim >= 0.82:
+                                self.start_dictation(source="wake_word")
+                                dictation_silence_frames = 0
+                        elif sim >= 0.82:
                             self.start_dictation(source="wake_word")
                             dictation_silence_frames = 0
-                    elif sim >= 0.88:
-                        self.start_dictation(source="wake_word")
+                    elif wake_silence_frames >= 10:
+                        wake_chunks.clear()
+                        wake_active_frames = 0
+                        wake_silence_frames = 0
+                    continue
+
+                if self.state == "Dictating":
+                    with self.lock:
+                        if len(self.recorded_chunks) < 6000:  # Cap at ~180s to bound RAM
+                            self.recorded_chunks.append(chunk)
+                    if is_speech:
+                        self.moonshine.feed_audio(chunk)
+                        self.dictation_had_speech = True
                         dictation_silence_frames = 0
-                elif wake_silence_frames >= 10:
-                    wake_chunks.clear()
-                    wake_active_frames = 0
-                    wake_silence_frames = 0
-                continue
+                    else:
+                        self.moonshine.feed_audio(np.zeros_like(chunk))
+                        if self.dictation_had_speech:
+                            dictation_silence_frames += 1
 
-            if self.state == "Dictating":
-                with self.lock:
-                    if len(self.recorded_chunks) < 6000:  # Cap at ~180s to bound RAM
-                        self.recorded_chunks.append(chunk)
-                if is_speech:
-                    self.moonshine.feed_audio(chunk)
-                    self.dictation_had_speech = True
-                    dictation_silence_frames = 0
-                else:
-                    self.moonshine.feed_audio(np.zeros_like(chunk))
-                    if self.dictation_had_speech:
-                        dictation_silence_frames += 1
+                    now = time.perf_counter()
+                    if now - last_level_ts >= 0.045:
+                        emit({"type": "audio_level", "rms": round(rms, 4)})
+                        last_level_ts = now
 
-                now = time.perf_counter()
-                if now - last_level_ts >= 0.045:
-                    emit({"type": "audio_level", "rms": round(rms, 4)})
-                    last_level_ts = now
-
-                if (
-                    self.dictation_source == "wake_word"
-                    and self.dictation_had_speech
-                    and dictation_silence_frames * 30 >= self.silence_endpoint_ms
-                ):
-                    dictation_silence_frames = 0
-                    threading.Thread(target=self.stop_dictation, daemon=True).start()
+                    if (
+                        self.dictation_source == "wake_word"
+                        and self.dictation_had_speech
+                        and dictation_silence_frames * 30 >= self.silence_endpoint_ms
+                    ):
+                        dictation_silence_frames = 0
+                        threading.Thread(target=self.stop_dictation, daemon=True).start()
+            except Exception as exc:
+                emit({"type": "error", "code": "FEED_ERR", "message": str(exc)})
 
     def hotkey_loop(self) -> None:
         """Global Right Alt (VK_RMENU) press/release monitor on Windows."""
