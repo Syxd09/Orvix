@@ -99,9 +99,7 @@ export function FloatingPill() {
         className={`liquid-glass-pill animate-pill-enter flex w-full items-center gap-3 px-3.5 py-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isExpanded ? "rounded-2xl" : "rounded-full"
         } ${
-          isRecording
-            ? "border-white/30 shadow-[0_0_26px_rgba(255,255,255,0.12),0_18px_42px_rgba(0,0,0,0.85)]"
-            : ""
+          isRecording ? "border-white/30" : ""
         }`}
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >
