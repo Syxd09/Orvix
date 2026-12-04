@@ -626,6 +626,20 @@ def main() -> None:
             worker.list_audio_devices()
         elif ctype == "enroll_wake_word":
             worker.start_wake_enrollment()
+        elif ctype == "strip_pill_caption" and os.name == "nt":
+            try:
+                hwnd = int(cmd.get("hwnd", "0"))
+                if hwnd:
+                    u32 = ctypes.windll.user32
+                    u32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+                    u32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+                    u32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+                    u32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+                    style = u32.GetWindowLongPtrW(hwnd, -16)  # GWL_STYLE
+                    u32.SetWindowLongPtrW(hwnd, -16, style & ~0x00C00000)  # ~WS_CAPTION
+                    u32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
+            except Exception:
+                pass
         elif ctype == "update_settings":
             s = cmd.get("settings") or {}
             if "wakePhrase" in s and isinstance(s["wakePhrase"], str) and s["wakePhrase"].strip():

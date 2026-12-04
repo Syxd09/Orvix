@@ -86,6 +86,15 @@ function createPillWindow(): void {
   });
   pillWindow.setMenuBarVisibility(false);
   pillWindow.setAlwaysOnTop(true, "screen-saver");
+  const stripCaption = () => {
+    if (process.platform !== "win32" || !pillWindow || pillWindow.isDestroyed()) return;
+    const buf = pillWindow.getNativeWindowHandle();
+    if (buf.length >= 8) {
+      bridge.send({ type: "strip_pill_caption", hwnd: buf.readBigUInt64LE(0).toString() });
+    }
+  };
+  pillWindow.once("ready-to-show", stripCaption);
+  mainWindow?.on("minimize", stripCaption);
   void pillWindow.loadURL(rendererUrl("/pill"));
   pillWindow.on("closed", () => {
     pillWindow = null;

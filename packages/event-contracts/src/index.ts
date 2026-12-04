@@ -21,7 +21,8 @@ export type CoreCommand =
   | { type: "stop_push_to_talk" }
   | { type: "cancel_session" }
   | { type: "list_audio_devices" }
-  | { type: "enroll_wake_word" };
+  | { type: "enroll_wake_word" }
+  | { type: "strip_pill_caption"; hwnd: string };
 
 export type CoreEvent =
   | { type: "pong"; version: string }
