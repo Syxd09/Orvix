@@ -94,12 +94,12 @@ export function FloatingPill() {
   const isExpanded = isRecording && liveText.length > 40;
 
   return (
-    <div className="flex h-full w-full items-center justify-center px-2 py-1">
+    <div className="flex h-full w-full items-center justify-center">
       <div
-        className={`liquid-glass-pill animate-pill-enter flex w-full items-center gap-3 px-3.5 py-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`liquid-glass-pill animate-pill-enter flex h-full w-full items-center gap-3 px-4 py-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isExpanded ? "rounded-2xl" : "rounded-full"
         } ${
-          isRecording ? "border-white/30" : ""
+          isRecording ? "border-white/45" : ""
         }`}
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >

@@ -261,7 +261,7 @@ export function Dashboard() {
       className="flex h-screen overflow-hidden text-zinc-100"
       style={{
         background:
-          "radial-gradient(ellipse 80% 55% at 25% -10%, rgba(255,255,255,0.09) 0%, rgba(16,16,20,1) 48%, rgba(5,5,7,1) 100%)",
+          "radial-gradient(ellipse 75% 55% at 15% -5%, rgba(244,114,182,0.18) 0%, rgba(139,92,246,0.10) 35%, rgba(56,189,248,0.12) 65%, rgba(9,11,18,1) 100%)",
       }}
     >
       {/* Frosted Left Dock */}
