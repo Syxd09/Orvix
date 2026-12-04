@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, screen } from "electron";
 import path from "node:path";
 import type { CoreCommand, CoreEvent } from "@orvix/event-contracts";
 import { CoreBridge, resolveCoreBinaryPath } from "./coreBridge";
@@ -37,12 +37,17 @@ function createMainWindow(): void {
   });
 }
 
+let lastPillW = 240;
+let lastPillH = 56;
+
 function setPillBounds(width: number, height: number): void {
-  if (!pillWindow) return;
+  if (!pillWindow || (width === lastPillW && height === lastPillH)) return;
+  lastPillW = width;
+  lastPillH = height;
   const display = screen.getPrimaryDisplay();
   const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
   const y = Math.round(display.workArea.y + display.workArea.height - height - 20);
-  pillWindow.setBounds({ x, y, width, height }, true);
+  pillWindow.setBounds({ x, y, width, height });
 }
 
 function createPillWindow(): void {
@@ -57,12 +62,10 @@ function createPillWindow(): void {
     height,
     x,
     y,
+    title: "",
     frame: false,
-    titleBarStyle: "hidden",
-    thickFrame: false,
     transparent: true,
-    backgroundColor: "#00000000",
-    autoHideMenuBar: true,
+    roundedCorners: false,
     alwaysOnTop: true,
     focusable: false,
     skipTaskbar: true,
@@ -106,6 +109,7 @@ function broadcastEvent(ev: CoreEvent): void {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   bridge.onEvent(broadcastEvent);
   bridge.start();
 
