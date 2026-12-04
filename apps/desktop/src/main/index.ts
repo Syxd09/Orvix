@@ -87,8 +87,8 @@ function createMainWindow(): void {
   });
 }
 
-let lastPillW = 240;
-let lastPillH = 56;
+let lastPillW = 160;
+let lastPillH = 38;
 
 function stripPillCaption(): void {
   if (process.platform !== "win32" || !pillWindow || pillWindow.isDestroyed()) return;
@@ -120,8 +120,8 @@ function setPillBounds(width: number, height: number): void {
 
 function createPillWindow(): void {
   const display = screen.getPrimaryDisplay();
-  const width = 240;
-  const height = 56;
+  const width = 160;
+  const height = 38;
   lastPillW = width;
   lastPillH = height;
   const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
@@ -171,8 +171,8 @@ function createPillWindow(): void {
   void pillWindow.loadURL(rendererUrl("/pill"));
   pillWindow.on("closed", () => {
     pillWindow = null;
-    lastPillW = 240;
-    lastPillH = 56;
+    lastPillW = 160;
+    lastPillH = 38;
   });
 }
 
@@ -186,20 +186,20 @@ function broadcastEvent(ev: CoreEvent): void {
   }
   if (ev.type === "state_changed") {
     if (ev.state === "Dictating" || ev.state === "PushListening") {
-      setPillBounds(320, 62);
+      setPillBounds(210, 42);
     } else if (ev.state === "Finalizing" || ev.state === "Inserting") {
-      setPillBounds(260, 56);
+      setPillBounds(172, 38);
     } else if (ev.state === "Idle" || ev.state === "WakeListening") {
-      setPillBounds(240, 56);
+      setPillBounds(160, 38);
     }
   } else if (ev.type === "transcript_update" && !ev.segment.isFinal) {
     const len = ev.segment.text.length;
     if (len > 140) {
-      setPillBounds(580, 152);
+      setPillBounds(380, 100);
     } else if (len > 40) {
-      setPillBounds(560, 118);
+      setPillBounds(364, 78);
     } else if (len > 0) {
-      setPillBounds(460, 76);
+      setPillBounds(300, 52);
     }
   }
   if (mainWindow && !mainWindow.isDestroyed()) {

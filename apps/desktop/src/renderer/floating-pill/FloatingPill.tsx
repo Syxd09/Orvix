@@ -31,17 +31,17 @@ function PillWaveform({ isRecording, isFinalizing }: { isRecording: boolean; isF
   if (!isRecording && !isFinalizing) return null;
 
   return (
-    <div className="animate-state-swap flex h-6 shrink-0 items-center gap-[3.5px]">
+    <div className="animate-state-swap flex h-4 shrink-0 items-center gap-[2px]">
       {waveBars.map((val, idx) => {
         const level = isRecording
           ? Math.max(0.22, Math.min(1, val * BAR_WEIGHTS[idx]))
           : 0.25 + (idx % 2) * 0.15;
-        const heightPx = Math.round(level * 22);
+        const heightPx = Math.round(level * 14);
         const isCenter = idx >= 4 && idx <= 6;
         return (
           <span
             key={idx}
-            className={`w-[3px] rounded-full transition-[height,background-color] duration-75 ${
+            className={`w-[2px] rounded-full transition-[height,background-color] duration-75 ${
               isRecording
                 ? isCenter || level > 0.55
                   ? "bg-white"
@@ -96,7 +96,7 @@ export function FloatingPill() {
   return (
     <div className="flex h-full w-full items-center justify-center">
       <div
-        className={`liquid-glass-pill animate-pill-enter flex h-full w-full items-center gap-3 px-4 py-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`liquid-glass-pill animate-pill-enter flex h-full w-full items-center gap-2 px-2.5 py-1 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isExpanded ? "rounded-2xl" : "rounded-full"
         } ${
           isRecording ? "border-white/45" : ""
@@ -104,7 +104,7 @@ export function FloatingPill() {
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >
         {/* Transparent ORVIX Logo (no white circle background) */}
-        <div className="relative flex h-8 w-8 shrink-0 items-center justify-center">
+        <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
           {state === "WakeListening" && (
             <span className="animate-wake-halo absolute inset-0 rounded-full bg-white/15 blur-[3px]" />
           )}
@@ -114,7 +114,7 @@ export function FloatingPill() {
           <img
             src={orvixLogo}
             alt="ORVIX"
-            className="relative h-7 w-7 object-contain drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)] transition-transform duration-300"
+            className="relative h-5 w-5 object-contain drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)] transition-transform duration-300"
             draggable={false}
           />
         </div>
@@ -125,31 +125,31 @@ export function FloatingPill() {
         {/* Text / Status Area with smooth state swap */}
         <div className="min-w-0 flex-1 transition-opacity duration-200">
           {errorMsg ? (
-            <p className="truncate text-xs font-medium text-zinc-200">{errorMsg}</p>
+            <p className="truncate text-[10px] font-medium text-zinc-200">{errorMsg}</p>
           ) : isRecording ? (
             liveText ? (
-              <p className="line-clamp-5 whitespace-pre-wrap break-words text-[13px] font-medium leading-snug text-white">
+              <p className="line-clamp-4 whitespace-pre-wrap break-words text-[11px] font-medium leading-snug text-white">
                 {liveText}
               </p>
             ) : (
-              <p className="font-mono text-[11px] font-medium text-zinc-300">
+              <p className="font-mono text-[10px] font-medium text-zinc-300">
                 {formatTimer(elapsedSec)}
               </p>
             )
           ) : isFinalizing ? (
-            <p className="truncate text-xs font-medium text-zinc-300">Refining...</p>
+            <p className="truncate text-[11px] font-medium text-zinc-300">Refining...</p>
           ) : state === "Inserting" ? (
-            <p className="truncate text-xs font-medium text-white">Inserted</p>
+            <p className="truncate text-[11px] font-medium text-white">Inserted</p>
           ) : state === "WakeListening" ? (
-            <p className="truncate text-[13px] font-medium text-zinc-200">Listening...</p>
+            <p className="truncate text-[11px] font-medium text-zinc-200">Listening...</p>
           ) : (
-            <p className="truncate text-[13px] font-medium text-zinc-300">Getting ready...</p>
+            <p className="truncate text-[11px] font-medium text-zinc-300">Getting ready...</p>
           )}
         </div>
 
         {/* Compact Timer Pill when Dictating with Text */}
         {isRecording && liveText && (
-          <span className="animate-state-swap shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-200">
+          <span className="animate-state-swap shrink-0 rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-medium text-zinc-200">
             {formatTimer(elapsedSec)}
           </span>
         )}
