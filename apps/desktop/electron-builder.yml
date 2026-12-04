@@ -25,6 +25,9 @@ mac:
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: ORVIX needs microphone access for local voice dictation and voice commands.
+    NSAppleEventsUsageDescription: ORVIX needs automation access to insert dictated text and run voice commands in other apps.
   target:
     - target: dmg
       arch:

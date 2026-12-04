@@ -12,11 +12,54 @@ function formatTimer(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+function PillWaveform({ isRecording, isFinalizing }: { isRecording: boolean; isFinalizing: boolean }) {
+  const [waveBars, setWaveBars] = useState<number[]>(() => Array(BAR_COUNT).fill(0.12));
+
+  useEffect(() => {
+    if (!isRecording) {
+      setWaveBars(Array(BAR_COUNT).fill(0.12));
+      return;
+    }
+    return window.orvix.onCoreEvent((ev) => {
+      if (ev.type === "audio_level") {
+        const norm = Math.min(1, Math.max(0.12, ev.rms * 15));
+        setWaveBars((prev) => [...prev.slice(1), norm]);
+      }
+    });
+  }, [isRecording]);
+
+  if (!isRecording && !isFinalizing) return null;
+
+  return (
+    <div className="animate-state-swap flex h-6 shrink-0 items-center gap-[3.5px]">
+      {waveBars.map((val, idx) => {
+        const level = isRecording
+          ? Math.max(0.22, Math.min(1, val * BAR_WEIGHTS[idx]))
+          : 0.25 + (idx % 2) * 0.15;
+        const heightPx = Math.round(level * 22);
+        const isCenter = idx >= 4 && idx <= 6;
+        return (
+          <span
+            key={idx}
+            className={`w-[3px] rounded-full transition-[height,background-color] duration-75 ${
+              isRecording
+                ? isCenter || level > 0.55
+                  ? "bg-white"
+                  : "bg-zinc-400"
+                : "animate-pulse bg-zinc-400"
+            }`}
+            style={{ height: `${heightPx}px` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export function FloatingPill() {
   const [state, setState] = useState<OrvixState>("Idle");
   const [liveText, setLiveText] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [waveBars, setWaveBars] = useState<number[]>(() => Array(BAR_COUNT).fill(0.12));
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
@@ -29,13 +72,9 @@ export function FloatingPill() {
           setLiveText("");
           setErrorMsg(null);
         } else if (ev.state === "Idle" || ev.state === "WakeListening") {
-          setWaveBars(Array(BAR_COUNT).fill(0.12));
           setLiveText("");
           setErrorMsg(null);
         }
-      } else if (ev.type === "audio_level") {
-        const norm = Math.min(1, Math.max(0.12, ev.rms * 15));
-        setWaveBars((prev) => [...prev.slice(1), norm]);
       } else if (ev.type === "transcript_update") {
         setLiveText(ev.segment.text);
       } else if (ev.type === "error") {
@@ -83,33 +122,10 @@ export function FloatingPill() {
         </div>
 
         {/* Audio Recorder Symmetric Waveform (smooth reveal when recording or finalizing) */}
-        {(isRecording || isFinalizing) && (
-          <div className="animate-state-swap flex h-6 shrink-0 items-center gap-[3.5px]">
-            {waveBars.map((val, idx) => {
-              const level = isRecording
-                ? Math.max(0.22, Math.min(1, val * BAR_WEIGHTS[idx]))
-                : 0.25 + (idx % 2) * 0.15;
-              const heightPx = Math.round(level * 22);
-              const isCenter = idx >= 4 && idx <= 6;
-              return (
-                <span
-                  key={idx}
-                  className={`w-[3px] rounded-full transition-[height,background-color] duration-75 ${
-                    isRecording
-                      ? isCenter || level > 0.55
-                        ? "bg-white"
-                        : "bg-zinc-400"
-                      : "animate-pulse bg-zinc-400"
-                  }`}
-                  style={{ height: `${heightPx}px` }}
-                />
-              );
-            })}
-          </div>
-        )}
+        <PillWaveform isRecording={isRecording} isFinalizing={isFinalizing} />
 
         {/* Text / Status Area with smooth state swap */}
-        <div key={state} className="animate-state-swap min-w-0 flex-1">
+        <div className="min-w-0 flex-1 transition-opacity duration-200">
           {errorMsg ? (
             <p className="truncate text-xs font-medium text-zinc-200">{errorMsg}</p>
           ) : isRecording ? (

@@ -11,6 +11,7 @@ import ctypes
 from ctypes import wintypes
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.parse
@@ -170,8 +171,11 @@ def _launch_allowlisted_app(app_key: str) -> bool:
     if not candidates:
         return False
     for target in candidates:
+        resolved = target if os.path.isabs(target) else shutil.which(target)
+        if not resolved:
+            continue
         try:
-            os.startfile(target)  # type: ignore[attr-defined]
+            os.startfile(resolved)  # type: ignore[attr-defined]
             return True
         except OSError:
             continue
@@ -329,12 +333,18 @@ def try_execute_command(raw_text: str) -> str | None:
             if hwnd:
                 ctypes.windll.user32.SendMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0)
         return "window:minimize"
-    if norm in ("close this", "quit this"):
+    if norm == "close this":
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "w" using command down')
+        else:
+            _send_vk_chord(VK_MENU, VK_F4)
+        return "window:close"
+    if norm == "quit this":
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to keystroke "q" using command down')
         else:
             _send_vk_chord(VK_MENU, VK_F4)
-        return "window:close"
+        return "window:quit"
     if norm == "show desktop":
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 103')
@@ -409,13 +419,7 @@ def try_execute_command(raw_text: str) -> str | None:
             return f"web:{url}"
         if _launch_allowlisted_app(target):
             return f"app:{target}"
-        # Fallback: if not an installed app, open in default browser
-        if re.fullmatch(r"[a-z0-9-]+", target):
-            fallback_url = f"https://{target}.com"
-        else:
-            fallback_url = f"https://www.google.com/search?q={urllib.parse.quote_plus(target)}"
-        webbrowser.open(fallback_url)
-        return f"web:{fallback_url}"
+        return None
 
     # Bare domain ("youtube.com" / "youtube dot com")
     bare_url = _normalize_domain(norm)

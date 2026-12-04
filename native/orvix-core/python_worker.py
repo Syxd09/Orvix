@@ -124,7 +124,7 @@ def _send_unicode_text(text: str) -> None:
             ["osascript", "-e", 'tell application "System Events" to keystroke "v" using command down'],
             check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        time.sleep(0.08)
+        time.sleep(0.15)
         subprocess.run(["pbcopy"], input=prev, check=False)
         return
     if os.name != "nt":
@@ -138,9 +138,11 @@ def _send_unicode_text(text: str) -> None:
             continue
         if ch == "\r":
             continue
-        code = ord(ch)
-        inputs.append(INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE, time=0, dwExtraInfo=0))))
-        inputs.append(INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))))
+        utf16 = ch.encode("utf-16-le")
+        for i in range(0, len(utf16), 2):
+            code = int.from_bytes(utf16[i : i + 2], "little")
+            inputs.append(INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE, time=0, dwExtraInfo=0))))
+            inputs.append(INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))))
 
     if not inputs:
         return
@@ -194,9 +196,14 @@ def _extract_wake_embedding(audio: np.ndarray) -> np.ndarray | None:
     return vec / norm if norm > 1e-6 else None
 
 
+_emit_lock = threading.Lock()
+
+
 def emit(event: dict) -> None:
-    sys.stdout.write(json.dumps(event) + "\n")
-    sys.stdout.flush()
+    payload = json.dumps(event) + "\n"
+    with _emit_lock:
+        sys.stdout.write(payload)
+        sys.stdout.flush()
 
 
 class OrvixWorker:
@@ -339,18 +346,19 @@ class OrvixWorker:
             if self.state != "Dictating":
                 return
             self._set_state("Finalizing")
-
-        while not self.audio_q.empty():
-            chunk = self.audio_q.get_nowait()
-            self.recorded_chunks.append(chunk)
-            self.moonshine.feed_audio(chunk)
+            while not self.audio_q.empty():
+                chunk = self.audio_q.get_nowait()
+                self.recorded_chunks.append(chunk)
+                self.moonshine.feed_audio(chunk)
+            chunks_snapshot = list(self.recorded_chunks)
+            self.recorded_chunks.clear()
 
         moonshine_final = _clean_asr_artifacts(self.moonshine.finish())
         final_text = ""
         used_engine = "moonshine-small"
 
-        if self.recorded_chunks:
-            full_audio = np.concatenate(self.recorded_chunks)
+        if chunks_snapshot:
+            full_audio = np.concatenate(chunks_snapshot)
             trimmed_audio, active_frames = _trim_leading_trailing_silence(full_audio)
             if active_frames < MIN_SPEECH_FRAMES:
                 # Only background noise or accidental key tap — discard safely.
@@ -405,7 +413,8 @@ class OrvixWorker:
                 emit({"type": "text_inserted", "text": final_text, "targetApp": cmd_action})
             else:
                 target_title = _get_foreground_title()
-                if target_title and target_title != "ORVIX":
+                is_self_window = target_title.lower() in ("orvix", "electron")
+                if target_title and not is_self_window:
                     self._set_state("Inserting")
                     _send_unicode_text(final_text)
                     if trailing_enter:
@@ -521,8 +530,10 @@ class OrvixWorker:
                         except Exception:
                             pass
                     emit({"type": "wake_debug", "heard": heard, "similarity": round(sim, 3)})
-                    # Direct voice commands work in WakeListening without saying "type" first
-                    cmd_action = try_execute_command(heard) if heard else None
+                    # In WakeListening, require an explicit assistant/wake prefix before executing standalone commands
+                    # so ambient audio or speakers cannot trigger destructive actions.
+                    has_prefix = bool(re.match(rf"^(orvix|infina|{re.escape(self.wake_phrase)})\b", heard))
+                    cmd_action = try_execute_command(heard) if (heard and has_prefix) else None
                     if cmd_action:
                         emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
                     elif re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) or sim >= 0.84:
@@ -535,8 +546,9 @@ class OrvixWorker:
                 continue
 
             if self.state == "Dictating":
-                if len(self.recorded_chunks) < 6000:  # Cap at ~180s to bound RAM
-                    self.recorded_chunks.append(chunk)
+                with self.lock:
+                    if len(self.recorded_chunks) < 6000:  # Cap at ~180s to bound RAM
+                        self.recorded_chunks.append(chunk)
                 if is_speech:
                     self.moonshine.feed_audio(chunk)
                     self.dictation_had_speech = True
@@ -564,28 +576,39 @@ class OrvixWorker:
         user32 = ctypes.windll.user32
         was_down = False
         while True:
-            is_down = bool(user32.GetAsyncKeyState(VK_RMENU) & 0x8000)
-            if is_down and not was_down:
-                self.start_dictation()
-            elif not is_down and was_down:
-                self.stop_dictation()
-            was_down = is_down
+            try:
+                is_down = bool(user32.GetAsyncKeyState(VK_RMENU) & 0x8000)
+                if is_down and not was_down:
+                    self.start_dictation()
+                elif not is_down and was_down:
+                    self.stop_dictation()
+                was_down = is_down
+            except Exception as exc:
+                emit({"type": "error", "code": "HOTKEY_ERR", "message": str(exc)})
+                time.sleep(0.5)
             time.sleep(0.02)
-
 
     def hotkey_loop_mac(self) -> None:
         """Global Right Option (kVK_RightOption = 0x3D) press/release monitor on macOS."""
-        cg = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
-        cg.CGEventSourceKeyState.argtypes = [ctypes.c_uint32, ctypes.c_uint16]
-        cg.CGEventSourceKeyState.restype = ctypes.c_bool
+        try:
+            cg = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+            cg.CGEventSourceKeyState.argtypes = [ctypes.c_uint32, ctypes.c_uint16]
+            cg.CGEventSourceKeyState.restype = ctypes.c_bool
+        except Exception as exc:
+            emit({"type": "error", "code": "MAC_HOTKEY_INIT_ERR", "message": str(exc)})
+            return
         was_down = False
         while True:
-            is_down = bool(cg.CGEventSourceKeyState(0, 0x3D))
-            if is_down and not was_down:
-                self.start_dictation()
-            elif not is_down and was_down:
-                self.stop_dictation()
-            was_down = is_down
+            try:
+                is_down = bool(cg.CGEventSourceKeyState(0, 0x3D))
+                if is_down and not was_down:
+                    self.start_dictation()
+                elif not is_down and was_down:
+                    self.stop_dictation()
+                was_down = is_down
+            except Exception as exc:
+                emit({"type": "error", "code": "MAC_HOTKEY_ERR", "message": str(exc)})
+                time.sleep(0.5)
             time.sleep(0.02)
 
 
@@ -607,6 +630,9 @@ def main() -> None:
             cmd = json.loads(line)
         except json.JSONDecodeError as exc:
             emit({"type": "error", "code": "IPC_PARSE_ERR", "message": str(exc)})
+            continue
+        if not isinstance(cmd, dict):
+            emit({"type": "error", "code": "IPC_PARSE_ERR", "message": "Command must be a JSON object"})
             continue
 
         ctype = cmd.get("type")
@@ -631,6 +657,10 @@ def main() -> None:
                 hwnd = int(cmd.get("hwnd", "0"))
                 if hwnd:
                     u32 = ctypes.windll.user32
+                    pid = wintypes.DWORD(0)
+                    u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    if pid.value != os.getppid():
+                        continue
                     u32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
                     u32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
                     u32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
@@ -641,7 +671,9 @@ def main() -> None:
             except Exception:
                 pass
         elif ctype == "update_settings":
-            s = cmd.get("settings") or {}
+            s = cmd.get("settings")
+            if not isinstance(s, dict):
+                s = {}
             if "wakePhrase" in s and isinstance(s["wakePhrase"], str) and s["wakePhrase"].strip():
                 worker.wake_phrase = s["wakePhrase"].strip().lower()
             if "silenceEndpointMs" in s and isinstance(s["silenceEndpointMs"], (int, float)):
@@ -655,6 +687,19 @@ def main() -> None:
                     worker._open_stream()
                 except ValueError:
                     pass
+
+    with worker.lock:
+        if worker.stream is not None:
+            try:
+                worker.stream.stop()
+                worker.stream.close()
+            except Exception:
+                pass
+            worker.stream = None
+    try:
+        worker.moonshine.close()
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

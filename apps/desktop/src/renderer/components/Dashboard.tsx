@@ -1,5 +1,49 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import orvixLogo from "../assets/orvix-logo.png";
+
+const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
+
+function AudioWaveformWell({ dictating }: { dictating: boolean }) {
+  const [audioLevel, setAudioLevel] = useState(0);
+
+  useEffect(() => {
+    if (!dictating) {
+      setAudioLevel(0);
+      return;
+    }
+    return window.orvix.onCoreEvent((ev) => {
+      if (ev.type === "audio_level") {
+        setAudioLevel(ev.rms);
+      } else if (ev.type === "state_changed" && ev.state !== "Dictating") {
+        setAudioLevel(0);
+      }
+    });
+  }, [dictating]);
+
+  const norm = Math.min(1, audioLevel * 18);
+  return (
+    <div className="liquid-glass-well mt-5 flex h-16 items-center gap-[4px] rounded-2xl px-4">
+      {Array.from({ length: 32 }).map((_, i) => {
+        const centerWeight = 1 - Math.abs(i - 15.5) / 16;
+        const active = norm > i / 32;
+        const h = dictating ? Math.max(6, Math.round((0.15 + norm * centerWeight) * 44)) : 6;
+        return (
+          <span
+            key={i}
+            className={`flex-1 rounded-full transition-[height,background-color] duration-75 ${
+              dictating && active
+                ? "bg-white shadow-[0_0_8px_rgba(255,255,255,0.45)]"
+                : dictating
+                  ? "bg-zinc-600"
+                  : "bg-zinc-800"
+            }`}
+            style={{ height: `${h}px` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
 import {
   DEFAULT_ORVIX_SETTINGS,
   type AudioDeviceInfo,
@@ -83,7 +127,6 @@ export function Dashboard() {
   const [finalTranscript, setFinalTranscript] = useState<{ text: string; engine: string } | null>(
     null
   );
-  const [audioLevel, setAudioLevel] = useState(0);
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
   const [wakeStatus, setWakeStatus] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -98,6 +141,15 @@ export function Dashboard() {
   const [newSpoken, setNewSpoken] = useState("");
   const [newReplacement, setNewReplacement] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 100)));
@@ -116,24 +168,27 @@ export function Dashboard() {
     return window.orvix.onCoreEvent((ev) => {
       if (ev.type === "state_changed") {
         setState(ev.state);
-        if (ev.state !== "Dictating") setAudioLevel(0);
         setErrorMsg(null);
-      } else if (ev.type === "audio_level") {
-        setAudioLevel(ev.rms);
       } else if (ev.type === "transcript_update") {
         if (ev.segment.isFinal) {
           setFinalTranscript({ text: ev.segment.text, engine: ev.segment.engine });
-          setHistory((prev) => [
-            {
-              id: `${Date.now()}`,
-              timestampIso: new Date().toISOString(),
-              mode: "push_to_talk",
-              text: ev.segment.text,
-              durationMs: 0,
-              engine: ev.segment.engine,
-            },
-            ...prev,
-          ]);
+          const nextId =
+            typeof crypto !== "undefined" && "randomUUID" in crypto
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          setHistory((prev) =>
+            [
+              {
+                id: nextId,
+                timestampIso: new Date().toISOString(),
+                mode: "push_to_talk" as const,
+                text: ev.segment.text,
+                durationMs: 0,
+                engine: ev.segment.engine,
+              },
+              ...prev,
+            ].slice(0, 100)
+          );
         } else {
           setLastPreview(ev.segment.text);
         }
@@ -170,7 +225,10 @@ export function Dashboard() {
   const copyText = (id: string, text: string) => {
     void navigator.clipboard.writeText(text);
     setCopiedId(id);
-    window.setTimeout(() => setCopiedId(null), 1500);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1500);
   };
 
   const updateSetting = <K extends keyof OrvixSettings>(key: K, value: OrvixSettings[K]) => {
@@ -188,9 +246,13 @@ export function Dashboard() {
     setNewReplacement("");
   };
 
-  const totalWords = history.reduce(
-    (sum, item) => sum + item.text.trim().split(/\s+/).filter(Boolean).length,
-    0
+  const totalWords = useMemo(
+    () =>
+      history.reduce(
+        (sum, item) => sum + item.text.trim().split(/\s+/).filter(Boolean).length,
+        0
+      ),
+    [history]
   );
 
   return (
@@ -308,7 +370,7 @@ export function Dashboard() {
                   <p className="mt-0.5 text-xs text-zinc-400">
                     Hold{" "}
                     <kbd className="rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-white">
-                      Right Alt
+                      {isMac ? "Right Option" : "Right Alt"}
                     </kbd>{" "}
                     anywhere, or say{" "}
                     <span className="font-medium text-white">“{settings.wakePhrase}”</span>
@@ -320,27 +382,7 @@ export function Dashboard() {
               </div>
 
               {/* Recessed Audio Well */}
-              <div className="liquid-glass-well mt-5 flex h-16 items-center gap-[4px] rounded-2xl px-4">
-                {Array.from({ length: 32 }).map((_, i) => {
-                  const norm = Math.min(1, audioLevel * 18);
-                  const centerWeight = 1 - Math.abs(i - 15.5) / 16;
-                  const active = norm > i / 32;
-                  const h = state === "Dictating" ? Math.max(6, Math.round((0.15 + norm * centerWeight) * 44)) : 6;
-                  return (
-                    <span
-                      key={i}
-                      className={`flex-1 rounded-full transition-all duration-75 ${
-                        state === "Dictating" && active
-                          ? "bg-white shadow-[0_0_8px_rgba(255,255,255,0.45)]"
-                          : state === "Dictating"
-                            ? "bg-zinc-600"
-                            : "bg-zinc-800"
-                      }`}
-                      style={{ height: `${h}px` }}
-                    />
-                  );
-                })}
-              </div>
+              <AudioWaveformWell dictating={state === "Dictating"} />
 
               {/* Segmented Controls */}
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
@@ -434,7 +476,9 @@ export function Dashboard() {
                   </li>
                   <li className="flex items-center justify-between border-b border-white/[0.06] pb-2.5">
                     <span>Text Insertion</span>
-                    <span className="font-mono text-zinc-200">Win32 SendInput</span>
+                    <span className="font-mono text-zinc-200">
+                      {isMac ? "macOS Paste / CGEvent" : "Win32 SendInput"}
+                    </span>
                   </li>
                   <li className="flex items-center justify-between">
                     <span>Operating Cost</span>
@@ -615,8 +659,8 @@ export function Dashboard() {
           <div className="liquid-glass-card rounded-[22px] p-6 text-xs text-zinc-400">
             <p className="text-sm font-semibold text-white">ORVIX v0.1.0</p>
             <p className="mt-2 leading-relaxed">
-              Local-only Windows voice typing &amp; control application. Powered by Moonshine Voice
-              (MIT) and whisper.cpp (MIT) with ₹0 recurring API cost.
+              Local-only Windows &amp; macOS voice typing &amp; control application. Powered by
+              Moonshine Voice (MIT) and whisper.cpp (MIT) with ₹0 recurring API cost.
             </p>
           </div>
         )}

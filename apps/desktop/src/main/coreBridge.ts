@@ -14,6 +14,9 @@ export class CoreBridge {
   constructor(private readonly coreBinaryPath: string) {}
 
   start(): void {
+    if (this.child && !this.child.killed) {
+      return;
+    }
     const repoRoot = path.resolve(__dirname, "../../../..");
     const packagedWorkerDir = path.join(process.resourcesPath ?? "", "worker");
     const isWin = process.platform === "win32";
@@ -33,11 +36,13 @@ export class CoreBridge {
     const pkgWorker = path.join(packagedWorkerDir, "python_worker.py");
     const workerScript = fs.existsSync(devWorker) ? devWorker : pkgWorker;
 
-    const spawnTarget: [string, string[]] | null = fs.existsSync(this.coreBinaryPath)
-      ? [this.coreBinaryPath, []]
-      : fs.existsSync(workerScript)
-        ? [pyExe, [workerScript]]
-        : null;
+    const useRustCore = process.env.ORVIX_USE_RUST_CORE === "1";
+    const spawnTarget: [string, string[]] | null =
+      useRustCore && fs.existsSync(this.coreBinaryPath)
+        ? [this.coreBinaryPath, []]
+        : fs.existsSync(workerScript)
+          ? [pyExe, [workerScript]]
+          : null;
 
     if (spawnTarget) {
       const defaultModels = isWin ? "D:\\Orviz\\models" : path.join(repoRoot, "models");
@@ -59,13 +64,16 @@ export class CoreBridge {
               this.state = ev.state;
             }
             this.emit(ev);
-          } catch {
-            // Ignore malformed line from child stdout
+          } catch (err) {
+            console.warn("[coreBridge] Failed to parse worker stdout line:", err);
           }
         }
       });
-      this.child.stderr.on("data", () => {
-        // Drain stderr so the OS pipe buffer never fills and stalls the worker.
+      this.child.stderr.on("data", (chunk: Buffer) => {
+        const msg = chunk.toString("utf8").trim();
+        if (msg) {
+          console.error("[orvix-core stderr]", msg.slice(0, 500));
+        }
       });
       this.child.on("exit", () => {
         this.child = null;
@@ -172,10 +180,24 @@ export class CoreBridge {
   }
 
   stop(): void {
-    if (this.child && !this.child.killed) {
-      this.child.kill();
-      this.child = null;
+    const proc = this.child;
+    this.child = null;
+    if (!proc || proc.killed) return;
+    try {
+      proc.stdin.end();
+    } catch {
+      // Ignore if stdin already closed
     }
+    const timer = setTimeout(() => {
+      if (!proc.killed) {
+        try {
+          proc.kill();
+        } catch {
+          // Ignore if process already exited
+        }
+      }
+    }, 500);
+    proc.once("exit", () => clearTimeout(timer));
   }
 
   private emit(ev: CoreEvent): void {
