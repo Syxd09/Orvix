@@ -229,6 +229,9 @@ class OrvixWorker:
         self.enroll_samples: list[np.ndarray] = []
         self.whisper = None
         self._load_wake_profile()
+        threading.Thread(target=self._init_runtime, daemon=True).start()
+
+    def _init_runtime(self) -> None:
         self._load_models()
         self._open_stream()
 
@@ -684,6 +687,8 @@ def main() -> None:
                 hwnd = int(cmd.get("hwnd", "0"))
                 if hwnd:
                     u32 = ctypes.windll.user32
+                    u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+                    u32.GetWindowThreadProcessId.restype = wintypes.DWORD
                     pid = wintypes.DWORD(0)
                     u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
                     if pid.value != os.getppid():
@@ -692,8 +697,14 @@ def main() -> None:
                     u32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
                     u32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
                     u32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+                    u32.SetWindowPos.argtypes = [
+                        wintypes.HWND, wintypes.HWND,
+                        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                        ctypes.c_uint,
+                    ]
+                    u32.SetWindowPos.restype = wintypes.BOOL
                     style = u32.GetWindowLongPtrW(hwnd, -16)  # GWL_STYLE
-                    u32.SetWindowLongPtrW(hwnd, -16, style & ~0x00C00000)  # ~WS_CAPTION
+                    u32.SetWindowLongPtrW(hwnd, -16, style & ~(0x00C00000 | 0x00040000))  # ~WS_CAPTION & ~WS_THICKFRAME
                     u32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
             except Exception:
                 pass

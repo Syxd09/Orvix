@@ -90,6 +90,14 @@ function createMainWindow(): void {
 let lastPillW = 240;
 let lastPillH = 56;
 
+function stripPillCaption(): void {
+  if (process.platform !== "win32" || !pillWindow || pillWindow.isDestroyed()) return;
+  const buf = pillWindow.getNativeWindowHandle();
+  if (buf.length >= 8) {
+    bridge.send({ type: "strip_pill_caption", hwnd: buf.readBigUInt64LE(0).toString() });
+  }
+}
+
 function setPillBounds(width: number, height: number): void {
   if (!pillWindow || pillWindow.isDestroyed() || (width === lastPillW && height === lastPillH)) return;
   lastPillW = width;
@@ -107,6 +115,7 @@ function setPillBounds(width: number, height: number): void {
     Math.min(bottomY - height, display.workArea.y + display.workArea.height - height),
   );
   pillWindow.setBounds({ x, y, width, height });
+  stripPillCaption();
 }
 
 function createPillWindow(): void {
@@ -150,15 +159,15 @@ function createPillWindow(): void {
   if (process.platform === "darwin") {
     pillWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   }
-  const stripCaption = () => {
-    if (process.platform !== "win32" || !pillWindow || pillWindow.isDestroyed()) return;
-    const buf = pillWindow.getNativeWindowHandle();
-    if (buf.length >= 8) {
-      bridge.send({ type: "strip_pill_caption", hwnd: buf.readBigUInt64LE(0).toString() });
-    }
-  };
-  pillWindow.once("ready-to-show", stripCaption);
-  mainWindow?.on("minimize", stripCaption);
+  pillWindow.on("page-title-updated", (e) => e.preventDefault());
+  pillWindow.once("ready-to-show", stripPillCaption);
+  pillWindow.on("show", stripPillCaption);
+  pillWindow.webContents.on("did-finish-load", () => {
+    pillWindow?.setTitle("");
+    stripPillCaption();
+  });
+  mainWindow?.on("minimize", stripPillCaption);
+  mainWindow?.on("restore", stripPillCaption);
   void pillWindow.loadURL(rendererUrl("/pill"));
   pillWindow.on("closed", () => {
     pillWindow = null;
