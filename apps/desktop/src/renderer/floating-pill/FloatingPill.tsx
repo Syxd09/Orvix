@@ -67,7 +67,7 @@ export function FloatingPill() {
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >
         {/* Transparent ORVIX Logo (no white circle background) */}
-        <div className="relative flex h-7 w-7 shrink-0 items-center justify-center">
+        <div className="relative flex h-8 w-8 shrink-0 items-center justify-center">
           {state === "WakeListening" && (
             <span className="animate-wake-halo absolute inset-0 rounded-full bg-white/15 blur-[3px]" />
           )}
@@ -77,7 +77,7 @@ export function FloatingPill() {
           <img
             src={orvixLogo}
             alt="ORVIX"
-            className="relative h-6 w-6 object-contain drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)] transition-transform duration-300"
+            className="relative h-7 w-7 object-contain drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)] transition-transform duration-300"
             draggable={false}
           />
         </div>

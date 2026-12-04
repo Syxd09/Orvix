@@ -48,7 +48,7 @@ export function App() {
       <header className="sticky top-4 z-50 mx-auto max-w-5xl px-4">
         <nav className="liquid-glass flex items-center justify-between rounded-full px-5 py-2.5">
           <a href="#" className="flex items-center gap-2.5">
-            <img src={orvixLogo} alt="ORVIX" className="h-7 w-7 object-contain" />
+            <img src={orvixLogo} alt="ORVIX" className="h-8 w-8 object-contain" />
             <span className="text-sm font-bold tracking-tight text-white">ORVIX</span>
           </a>
           <div className="hidden items-center gap-6 text-xs font-medium text-zinc-400 md:flex">
@@ -86,7 +86,7 @@ export function App() {
         {/* Live Animated Pill Showcase */}
         <div className="mx-auto mt-10 flex max-w-md justify-center">
           <div className="liquid-pill flex w-full items-center gap-3.5 rounded-full px-4 py-2.5 text-left">
-            <img src={orvixLogo} alt="ORVIX" className="h-7 w-7 shrink-0 object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.22)]" />
+            <img src={orvixLogo} alt="ORVIX" className="h-8 w-8 shrink-0 object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.22)]" />
             <div className="flex h-6 shrink-0 items-center gap-[3.5px]">
               {BAR_WEIGHTS.map((w, i) => {
                 const wave = 0.35 + 0.65 * Math.abs(Math.sin(tick * 0.6 + i * 0.55));

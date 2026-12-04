@@ -205,8 +205,8 @@ export function Dashboard() {
       <aside className="flex w-64 shrink-0 flex-col border-r border-white/[0.08] bg-white/[0.025] p-4 backdrop-blur-2xl">
         <div className="mb-6 flex items-center justify-between px-1.5 pt-1">
           <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 items-center justify-center">
-              <img src={orvixLogo} alt="ORVIX" className="h-7 w-7 object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.2)]" />
+            <span className="flex h-9 w-9 items-center justify-center">
+              <img src={orvixLogo} alt="ORVIX" className="h-8 w-8 object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.2)]" />
             </span>
             <div>
               <div className="text-sm font-bold tracking-tight text-white">ORVIX</div>
