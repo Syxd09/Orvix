@@ -58,7 +58,11 @@ function createPillWindow(): void {
     x,
     y,
     frame: false,
+    titleBarStyle: "hidden",
+    thickFrame: false,
     transparent: true,
+    backgroundColor: "#00000000",
+    autoHideMenuBar: true,
     alwaysOnTop: true,
     focusable: false,
     skipTaskbar: true,
@@ -70,6 +74,7 @@ function createPillWindow(): void {
       nodeIntegration: false,
     },
   });
+  pillWindow.setMenuBarVisibility(false);
   pillWindow.setAlwaysOnTop(true, "screen-saver");
   void pillWindow.loadURL(rendererUrl("/pill"));
   pillWindow.on("closed", () => {
