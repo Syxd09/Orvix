@@ -84,7 +84,7 @@ const BUILTIN_COMMANDS = [
   { group: "Apps & Web", phrase: "Open Slack / Cursor / Chrome / VS Code", action: "Launch app or browser fallback" },
   { group: "Apps & Web", phrase: "Open Gmail / youtube.com / x.com", action: "Open site in default browser" },
   { group: "Apps & Web", phrase: "Start a meeting", action: "New Google Meet (meet.new)" },
-  { group: "Browser", phrase: "New / Close / Next / Previous tab / Reload", action: "Tab & refresh control" },
+  { group: "Browser", phrase: "New / Close / Change / Next / Previous tab / Reload", action: "Window tab & refresh control" },
   { group: "System", phrase: "Minimize / Close / Quit this / Show desktop", action: "Window & desktop control" },
   { group: "System", phrase: "Exit / Exit ORVIX / Quit ORVIX", action: "Stop worker and quit ORVIX process" },
   { group: "System", phrase: "Volume up / down / Volume 50 / Mute", action: "±10 pt volume & mute" },

@@ -201,7 +201,7 @@ def try_execute_command(raw_text: str) -> str | None:
         return None
 
     # 1. Submit / Navigation / Editing
-    if norm in ("send", "send it", "submit", "enter", "press enter", "new line"):
+    if norm in ("send", "send it", "send that", "submit", "enter", "press enter", "hit enter", "new line"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 36')
         else:
@@ -325,13 +325,13 @@ def try_execute_command(raw_text: str) -> str | None:
         else:
             _send_vk_chord(VK_CONTROL, ord("W"))
         return "browser:close_tab"
-    if norm == "next tab":
+    if norm in ("next tab", "change tab", "switch tab"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 48 using control down')
         else:
             _send_vk_chord(VK_CONTROL, VK_TAB)
         return "browser:next_tab"
-    if norm == "previous tab":
+    if norm in ("previous tab", "prev tab", "last tab", "back tab"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 48 using {control down, shift down}')
         else:
@@ -385,21 +385,21 @@ def try_execute_command(raw_text: str) -> str | None:
         return "system:lock_screen"
 
     # 4. Volume controls (each Windows VK_VOLUME step = 2 points; 5 steps = 10 points)
-    if norm == "volume up":
+    if norm in ("volume up", "turn volume up", "increase volume"):
         if sys.platform == "darwin":
             _mac_osascript('set volume output volume ((output volume of (get volume settings)) + 10)')
         else:
             _tap_vk(VK_VOLUME_UP, 5)
         return "audio:volume_up_10"
-    if norm == "volume down":
+    if norm in ("volume down", "turn volume down", "decrease volume", "lower volume"):
         if sys.platform == "darwin":
             _mac_osascript('set volume output volume ((output volume of (get volume settings)) - 10)')
         else:
             _tap_vk(VK_VOLUME_DOWN, 5)
         return "audio:volume_down_10"
-    if norm in ("mute", "unmute"):
+    if norm in ("mute", "mute volume", "unmute", "unmute volume"):
         if sys.platform == "darwin":
-            flag = "true" if norm == "mute" else "false"
+            flag = "true" if norm.startswith("mute") else "false"
             _mac_osascript(f"set volume output muted {flag}")
         else:
             _tap_vk(VK_VOLUME_MUTE)
