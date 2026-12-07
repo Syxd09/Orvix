@@ -550,8 +550,8 @@ class OrvixWorker:
                         if len(wake_pre_roll) > 5:
                             wake_pre_roll.pop(0)
 
-                    # Trigger lightweight wake check after short pause or 1.5s max buffer
-                    if wake_active_frames >= 3 and (wake_silence_frames >= 4 or len(wake_chunks) >= 50):
+                    # Trigger lightweight wake check after short pause (240ms) or 1.5s max buffer
+                    if wake_active_frames >= 3 and (wake_silence_frames >= 8 or len(wake_chunks) >= 50):
                         audio_seg = np.concatenate(wake_chunks)
                         wake_chunks.clear()
                         wake_active_frames = 0

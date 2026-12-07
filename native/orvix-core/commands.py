@@ -19,6 +19,7 @@ import urllib.parse
 import webbrowser
 
 INPUT_KEYBOARD = 1
+KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
 
 VK_BACK = 0x08
@@ -145,18 +146,34 @@ def _mac_osascript(script: str) -> None:
     subprocess.run(["osascript", "-e", script], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+EXTENDED_VKS = {
+    VK_END,
+    VK_HOME,
+    VK_LEFT,
+    VK_RIGHT,
+    VK_LWIN,
+    VK_VOLUME_MUTE,
+    VK_VOLUME_DOWN,
+    VK_VOLUME_UP,
+}
+
+
 def _send_vk_chord(*vks: int) -> None:
     if os.name != "nt" or not vks:
         return
     u32 = ctypes.windll.user32
+    u32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
+    u32.SendInput.restype = wintypes.UINT
     downs: list[_INPUT] = []
     ups: list[_INPUT] = []
     for vk in vks:
         scan = u32.MapVirtualKeyW(vk, 0)
-        downs.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=0, time=0, dwExtraInfo=0))))
+        ext = KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
+        downs.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=ext, time=0, dwExtraInfo=0))))
     for vk in reversed(vks):
         scan = u32.MapVirtualKeyW(vk, 0)
-        ups.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))))
+        ext = KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
+        ups.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=ext | KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))))
     arr_down = (_INPUT * len(downs))(*downs)
     u32.SendInput(len(downs), arr_down, ctypes.sizeof(_INPUT))
     if len(vks) > 1:
@@ -235,7 +252,7 @@ def try_execute_command(raw_text: str) -> str | None:
         else:
             _tap_vk(VK_TAB)
         return "key:tab"
-    if norm in ("select all",):
+    if norm in ("select all", "select everything", "select it all"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to keystroke "a" using command down')
         else:
@@ -278,7 +295,7 @@ def try_execute_command(raw_text: str) -> str | None:
         else:
             _send_vk_chord(VK_CONTROL, VK_SHIFT, VK_LEFT)
         return "edit:select_last_word"
-    if norm in ("delete", "delete it", "delete that", "backspace"):
+    if norm in ("delete", "delete it", "delete that", "delete this", "backspace", "erase"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 51')
         else:
@@ -407,13 +424,13 @@ def try_execute_command(raw_text: str) -> str | None:
         return "system:lock_screen"
 
     # 4. Volume controls (each Windows VK_VOLUME step = 2 points; 5 steps = 10 points)
-    if norm in ("volume up", "turn volume up", "increase volume"):
+    if norm in ("volume up", "turn volume up", "turn up the volume", "increase volume", "raise volume", "raise the volume"):
         if sys.platform == "darwin":
             _mac_osascript('set volume output volume ((output volume of (get volume settings)) + 10)')
         else:
             _tap_vk(VK_VOLUME_UP, 5)
         return "audio:volume_up_10"
-    if norm in ("volume down", "turn volume down", "decrease volume", "lower volume"):
+    if norm in ("volume down", "turn volume down", "turn down the volume", "decrease volume", "lower volume", "lower the volume", "volume lower"):
         if sys.platform == "darwin":
             _mac_osascript('set volume output volume ((output volume of (get volume settings)) - 10)')
         else:
