@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 import webbrowser
 
@@ -30,6 +31,7 @@ VK_ESCAPE = 0x1B
 VK_END = 0x23
 VK_HOME = 0x24
 VK_LEFT = 0x25
+VK_RIGHT = 0x27
 VK_LWIN = 0x5B
 VK_F4 = 0x73
 VK_F5 = 0x74
@@ -146,13 +148,21 @@ def _mac_osascript(script: str) -> None:
 def _send_vk_chord(*vks: int) -> None:
     if os.name != "nt" or not vks:
         return
-    events: list[_INPUT] = []
+    u32 = ctypes.windll.user32
+    downs: list[_INPUT] = []
+    ups: list[_INPUT] = []
     for vk in vks:
-        events.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=0, dwFlags=0, time=0, dwExtraInfo=0))))
+        scan = u32.MapVirtualKeyW(vk, 0)
+        downs.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=0, time=0, dwExtraInfo=0))))
     for vk in reversed(vks):
-        events.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))))
-    arr = (_INPUT * len(events))(*events)
-    ctypes.windll.user32.SendInput(len(events), arr, ctypes.sizeof(_INPUT))
+        scan = u32.MapVirtualKeyW(vk, 0)
+        ups.append(_INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))))
+    arr_down = (_INPUT * len(downs))(*downs)
+    u32.SendInput(len(downs), arr_down, ctypes.sizeof(_INPUT))
+    if len(vks) > 1:
+        time.sleep(0.025)
+    arr_up = (_INPUT * len(ups))(*ups)
+    u32.SendInput(len(ups), arr_up, ctypes.sizeof(_INPUT))
 
 
 def _tap_vk(vk: int, times: int = 1) -> None:
@@ -225,12 +235,24 @@ def try_execute_command(raw_text: str) -> str | None:
         else:
             _tap_vk(VK_TAB)
         return "key:tab"
-    if norm == "select all":
+    if norm in ("select all",):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to keystroke "a" using command down')
         else:
             _send_vk_chord(VK_CONTROL, ord("A"))
         return "edit:select_all"
+    if norm in ("unselect", "deselect", "unselect all", "deselect all", "clear selection"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to key code 124')
+        else:
+            _tap_vk(VK_RIGHT)
+        return "edit:unselect"
+    if norm in ("cut", "cut that", "cut this", "cut it"):
+        if sys.platform == "darwin":
+            _mac_osascript('tell application "System Events" to keystroke "x" using command down')
+        else:
+            _send_vk_chord(VK_CONTROL, ord("X"))
+        return "edit:cut"
     if norm in ("copy", "copy that", "copy this", "copy it"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to keystroke "c" using command down')

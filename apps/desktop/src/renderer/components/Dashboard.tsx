@@ -79,7 +79,7 @@ const BUILTIN_COMMANDS = [
   { group: "Submit & Keys", phrase: "New line / New paragraph", action: "Insert 1 or 2 line breaks" },
   { group: "Submit & Keys", phrase: "Press escape / Press tab / Next field", action: "Press Escape or Tab" },
   { group: "Shortcuts", phrase: "Press command C / control V / shift A", action: "Modifier + key chord" },
-  { group: "Editing", phrase: "Select all / Copy / Paste", action: "Select all, copy, or paste in active app" },
+  { group: "Editing", phrase: "Select all / Unselect / Cut / Copy / Paste", action: "Select, deselect, cut, copy, or paste" },
   { group: "Editing", phrase: "Delete the last word / whole line / Start over", action: "Delete word, line, or all" },
   { group: "Apps & Web", phrase: "Open Slack / Cursor / Chrome / VS Code", action: "Launch app or browser fallback" },
   { group: "Apps & Web", phrase: "Open Gmail / youtube.com / x.com", action: "Open site in default browser" },
