@@ -236,9 +236,11 @@ class OrvixWorker:
         self._open_stream()
 
     def _load_wake_profile(self) -> None:
-        if WAKE_PROFILE_PATH.exists():
+        builtin_profile = Path(__file__).resolve().parent / "wake_profile.npz"
+        profile_path = WAKE_PROFILE_PATH if WAKE_PROFILE_PATH.exists() else builtin_profile
+        if profile_path.exists():
             try:
-                data = np.load(WAKE_PROFILE_PATH)
+                data = np.load(profile_path)
                 self.wake_templates = [data[k] for k in data.files]
             except Exception:
                 self.wake_templates = []
@@ -579,13 +581,18 @@ class OrvixWorker:
                         wake_match = re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) if heard else None
                         if not wake_match and self.wake_phrase == "type" and heard and len(heard.split()) <= 2:
                             wake_match = re.search(r"\b(typed|types|tight|pipe|tape)\b", heard)
-                        if wake_match:
-                            after_wake = re.sub(
-                                rf"^.*?\b{re.escape(wake_match.group(0))}\b[\s,.:;-]*",
-                                "",
-                                heard,
-                                count=1,
-                            ).strip()
+                        # Priority 1: "type" wake word or built-in personal "type" voiceprint
+                        if wake_match or sim >= 0.78:
+                            after_wake = (
+                                re.sub(
+                                    rf"^.*?\b{re.escape(wake_match.group(0))}\b[\s,.:;-]*",
+                                    "",
+                                    heard,
+                                    count=1,
+                                ).strip()
+                                if wake_match
+                                else ""
+                            )
                             self.start_dictation(source="wake_word")
                             if after_wake:
                                 with self.lock:
@@ -593,6 +600,7 @@ class OrvixWorker:
                                 self.moonshine.feed_audio(audio_seg)
                                 self.dictation_had_speech = True
                             dictation_silence_frames = 0
+                        # Priority 2: Direct voice commands (select all, copy, paste, send it, volume down, delete, open, exit)
                         elif heard:
                             cmd_action = try_execute_command(heard)
                             if cmd_action == "app:exit_orvix":
@@ -600,12 +608,6 @@ class OrvixWorker:
                                 return
                             if cmd_action:
                                 emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
-                            elif sim >= 0.82:
-                                self.start_dictation(source="wake_word")
-                                dictation_silence_frames = 0
-                        elif sim >= 0.82:
-                            self.start_dictation(source="wake_word")
-                            dictation_silence_frames = 0
                     elif wake_silence_frames >= 10:
                         wake_chunks.clear()
                         wake_active_frames = 0

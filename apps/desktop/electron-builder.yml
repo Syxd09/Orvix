@@ -13,6 +13,8 @@ extraResources:
     to: worker/commands.py
   - from: ../../tests/performance/benchmark_asr.py
     to: worker/benchmark_asr.py
+  - from: ../../native/orvix-core/wake_profile.npz
+    to: worker/wake_profile.npz
 win:
   icon: build/icon.ico
   target:
