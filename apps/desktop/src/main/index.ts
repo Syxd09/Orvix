@@ -204,7 +204,12 @@ function broadcastEvent(ev: CoreEvent): void {
       setPillBounds(148, 34, 6);
     }
   } else if (ev.type === "transcript_update" && !ev.segment.isFinal) {
-    if (ev.segment.text.length > 0) {
+    const len = ev.segment.text.length;
+    if (len > 100) {
+      setPillBounds(410, 84, 20);
+    } else if (len > 35) {
+      setPillBounds(360, 64, 20);
+    } else if (len > 0) {
       setPillBounds(290, 40, 20);
     }
   }

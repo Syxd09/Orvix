@@ -168,6 +168,8 @@ def _win32_clipboard_paste(text: str) -> bool:
         INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=ord("V"), wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))),
         INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=VK_CONTROL, wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))),
     )
+    u32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
+    u32.SendInput.restype = wintypes.UINT
     u32.SendInput(2, downs, ctypes.sizeof(INPUT))
     time.sleep(0.025)
     u32.SendInput(2, ups, ctypes.sizeof(INPUT))
@@ -209,6 +211,8 @@ def _send_unicode_text(text: str) -> None:
     if len(text) > 120 and _win32_clipboard_paste(text):
         return
     user32 = ctypes.windll.user32
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
     inputs: list[INPUT] = []
     for ch in text:
         if ch == "\n":
@@ -822,7 +826,7 @@ class OrvixWorker:
                                 return
                             if cmd_action:
                                 emit({"type": "text_inserted", "text": heard, "targetApp": cmd_action})
-                            elif sim >= 0.75:
+                            elif sim >= 0.72:
                                 self.start_dictation(source="wake_word")
                                 dictation_silence_frames = 0
                     elif wake_silence_frames >= 10:
@@ -996,7 +1000,8 @@ def main() -> None:
                     if u32.GetWindowRect(hwnd, ctypes.byref(rect)):
                         w = max(1, rect.right - rect.left)
                         h = max(1, rect.bottom - rect.top)
-                        rgn = gdi32.CreateRoundRectRgn(0, 0, w, h, h, h)
+                        r = h if h <= 48 else 40
+                        rgn = gdi32.CreateRoundRectRgn(0, 0, w, h, r, r)
                         if rgn:
                             u32.SetWindowRgn(hwnd, rgn, True)
             except Exception:

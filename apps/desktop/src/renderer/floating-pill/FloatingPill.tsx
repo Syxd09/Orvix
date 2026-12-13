@@ -98,24 +98,29 @@ export function FloatingPill() {
   const isRecording = state === "Dictating" || state === "PushListening";
   const isFinalizing = state === "Finalizing";
   const isInserting = state === "Inserting";
+  const isExpanded = isRecording && liveText.length > 35;
   const isIdleTucked = !isRecording && !isFinalizing && !isInserting && !errorMsg && !cmdFeedback;
 
   return (
     <div className="flex h-full w-full items-center justify-center">
       <motion.div
         layout
-        initial={{ opacity: 0, y: 10, scale: 0.92 }}
+        initial={{ opacity: 0 }}
         animate={{
-          opacity: isIdleTucked ? 0.65 : 1,
-          y: isIdleTucked ? 2 : 0,
-          scale: isIdleTucked ? 0.92 : 1,
+          opacity: isIdleTucked ? 0.85 : 1,
         }}
-        whileHover={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: "spring", stiffness: 420, damping: 30, mass: 0.7 }}
-        className="samsung-pill-ring h-full w-full rounded-full"
+        whileHover={{ opacity: 1 }}
+        transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.7 }}
+        className={`samsung-pill-ring h-full w-full ${
+          isExpanded ? "rounded-[20px]" : "rounded-full"
+        }`}
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >
-        <div className="liquid-glass-pill flex h-full w-full items-center gap-2 rounded-full px-2.5 py-1">
+        <div
+          className={`liquid-glass-pill flex h-full w-full items-center gap-2 px-2.5 py-1.5 ${
+            isExpanded ? "rounded-[18.5px]" : "rounded-full"
+          }`}
+        >
           {/* Transparent ORVIX Logo */}
           <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
             {state === "WakeListening" && !isIdleTucked && (
@@ -153,7 +158,11 @@ export function FloatingPill() {
                   <p className="truncate text-[11px] font-medium text-sky-200">{cmdFeedback}</p>
                 ) : isRecording ? (
                   liveText ? (
-                    <p className="truncate text-[11px] font-medium text-white">
+                    <p
+                      className={`text-[11px] font-medium leading-snug text-white ${
+                        isExpanded ? "line-clamp-3 whitespace-pre-wrap break-words" : "truncate"
+                      }`}
+                    >
                       {liveText}
                     </p>
                   ) : (

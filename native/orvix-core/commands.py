@@ -163,7 +163,7 @@ def _send_vk_chord(*vks: int) -> None:
     if os.name != "nt" or not vks:
         return
     u32 = ctypes.windll.user32
-    u32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
+    u32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
     u32.SendInput.restype = wintypes.UINT
     downs: list[_INPUT] = []
     ups: list[_INPUT] = []
