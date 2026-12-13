@@ -22,6 +22,7 @@ export type CoreCommand =
   | { type: "cancel_session" }
   | { type: "list_audio_devices" }
   | { type: "enroll_wake_word" }
+  | { type: "calibrate_phrase"; phrase: string }
   | { type: "sync_dictionary"; entries: Array<{ spoken: string; replacement: string }> }
   | { type: "strip_pill_caption"; hwnd: string };
 
@@ -33,6 +34,7 @@ export type CoreEvent =
   | { type: "text_inserted"; text: string; targetApp?: string }
   | { type: "audio_devices"; devices: AudioDeviceInfo[] }
   | { type: "wake_enrolled"; sampleCount: number }
+  | { type: "calibration_result"; phrase: string; heard: string; ok: boolean }
   | { type: "wake_debug"; heard: string; similarity: number }
   | { type: "adaptive_stats"; wakeSamples: number; vocabCount: number; sessionsLearned: number }
   | { type: "exit_app"; reason?: string }

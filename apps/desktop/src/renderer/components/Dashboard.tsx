@@ -93,6 +93,15 @@ const BUILTIN_COMMANDS = [
 
 const HISTORY_KEY = "orvix.history.v1";
 const DICT_KEY = "orvix.dictionary.v1";
+const CALIBRATED_KEY = "orvix.calibrated.v1";
+const CALIBRATION_PROMPTS = [
+  { phrase: "type", hint: "Wake word to start dictation" },
+  { phrase: "send it", hint: "Press Enter / Submit" },
+  { phrase: "select all", hint: "Select all text in active app" },
+  { phrase: "copy", hint: "Copy selected text" },
+  { phrase: "paste", hint: "Paste clipboard text" },
+  { phrase: "delete", hint: "Backspace / Delete" },
+];
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -143,6 +152,12 @@ export function Dashboard() {
   const [newReplacement, setNewReplacement] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [adaptiveStats, setAdaptiveStats] = useState({ wakeSamples: 0, vocabCount: 0, sessionsLearned: 0 });
+  const [showCalibration, setShowCalibration] = useState<boolean>(
+    () => !localStorage.getItem(CALIBRATED_KEY)
+  );
+  const [calStep, setCalStep] = useState(0);
+  const [calListening, setCalListening] = useState(false);
+  const [calFeedback, setCalFeedback] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -215,6 +230,21 @@ export function Dashboard() {
           wakeSamples: ev.wakeSamples,
           vocabCount: ev.vocabCount,
           sessionsLearned: ev.sessionsLearned,
+        });
+      } else if (ev.type === "calibration_result") {
+        setCalListening(false);
+        setCalFeedback(
+          ev.heard
+            ? `Learned "${ev.phrase}" (heard "${ev.heard}")`
+            : `Saved voiceprint for "${ev.phrase}"`
+        );
+        setCalStep((prev) => {
+          if (prev + 1 >= CALIBRATION_PROMPTS.length) {
+            localStorage.setItem(CALIBRATED_KEY, "1");
+            window.setTimeout(() => setShowCalibration(false), 700);
+            return prev;
+          }
+          return prev + 1;
         });
       } else if (ev.type === "error") {
         setErrorMsg(ev.message);
@@ -412,12 +442,14 @@ export function Dashboard() {
                 </button>
                 <button
                   onClick={() => {
-                    setWakeStatus(`Say "${settings.wakePhrase}" 3 times clearly...`);
-                    void window.orvix.sendCommand({ type: "enroll_wake_word" });
+                    setCalStep(0);
+                    setCalFeedback(null);
+                    setCalListening(false);
+                    setShowCalibration(true);
                   }}
                   className="rounded-full border border-white/10 bg-black/40 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
                 >
-                  Train “{settings.wakePhrase}” (3x)
+                  Voice Setup
                 </button>
               </div>
 
@@ -683,6 +715,68 @@ export function Dashboard() {
           </div>
         )}
       </main>
+
+      {showCalibration && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
+          <div className="liquid-glass-card w-full max-w-md rounded-3xl p-6 text-zinc-100">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-pink-300">
+                First-Run Voice Setup · {calStep + 1}/{CALIBRATION_PROMPTS.length}
+              </span>
+              <button
+                onClick={() => {
+                  localStorage.setItem(CALIBRATED_KEY, "1");
+                  setShowCalibration(false);
+                }}
+                className="text-xs text-zinc-400 hover:text-white"
+              >
+                Skip
+              </button>
+            </div>
+            <h2 className="mt-2 text-lg font-semibold text-white">
+              Teach ORVIX your voice
+            </h2>
+            <p className="mt-1 text-xs text-zinc-400">
+              Click Record and say the phrase below at your normal volume so ORVIX learns your
+              exact pronunciation locally.
+            </p>
+
+            <div className="liquid-glass-well mt-5 rounded-2xl p-5 text-center">
+              <div className="text-xs text-zinc-400">
+                {CALIBRATION_PROMPTS[calStep].hint}
+              </div>
+              <div className="mt-1 text-2xl font-semibold tracking-tight text-white">
+                “{CALIBRATION_PROMPTS[calStep].phrase}”
+              </div>
+            </div>
+
+            {calFeedback && (
+              <p className="mt-3 text-center font-mono text-[11px] text-sky-300">
+                {calFeedback}
+              </p>
+            )}
+
+            <div className="mt-5 flex items-center gap-3">
+              <button
+                disabled={calListening}
+                onClick={() => {
+                  setCalListening(true);
+                  setCalFeedback(`Listening for "${CALIBRATION_PROMPTS[calStep].phrase}"...`);
+                  void window.orvix.sendCommand({
+                    type: "calibrate_phrase",
+                    phrase: CALIBRATION_PROMPTS[calStep].phrase,
+                  });
+                }}
+                className="flex-1 rounded-full bg-white py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+              >
+                {calListening
+                  ? `Say "${CALIBRATION_PROMPTS[calStep].phrase}" now...`
+                  : `Record "${CALIBRATION_PROMPTS[calStep].phrase}"`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -311,8 +311,11 @@ class OrvixWorker:
         self.wake_templates: list[np.ndarray] = []
         self.enrolling_wake = False
         self.enroll_samples: list[np.ndarray] = []
+        self.calibrating_phrase: str | None = None
         self.whisper = None
         self.dictionary: dict[str, str] = {}
+        self.learned_wake_aliases: list[str] = []
+        self.learned_cmd_aliases: dict[str, str] = {}
         self.word_freq: dict[str, int] = {}
         self.sessions_learned = 0
         self._load_wake_profile()
@@ -366,6 +369,14 @@ class OrvixWorker:
                         for k, v in (data.get("dictionary") or {}).items()
                         if k and v
                     }
+                    self.learned_wake_aliases = [
+                        str(x).lower() for x in (data.get("learned_wake_aliases") or []) if x
+                    ]
+                    self.learned_cmd_aliases = {
+                        str(k).lower(): str(v).lower()
+                        for k, v in (data.get("learned_cmd_aliases") or {}).items()
+                        if k and v
+                    }
                     self.word_freq = {
                         str(k): int(v)
                         for k, v in (data.get("word_freq") or {}).items()
@@ -381,6 +392,8 @@ class OrvixWorker:
             ADAPTIVE_PROFILE_PATH.write_text(
                 json.dumps({
                     "dictionary": self.dictionary,
+                    "learned_wake_aliases": self.learned_wake_aliases[-24:],
+                    "learned_cmd_aliases": self.learned_cmd_aliases,
                     "word_freq": top_words,
                     "sessions_learned": self.sessions_learned,
                 }),
@@ -678,6 +691,14 @@ class OrvixWorker:
             self.enroll_samples.clear()
             self._set_state("WakeListening", "enroll_started")
 
+    def start_phrase_calibration(self, phrase: str) -> None:
+        clean = phrase.strip().lower()
+        if not clean:
+            return
+        with self.lock:
+            self.calibrating_phrase = clean
+            self._set_state("WakeListening", "calibration_started")
+
     def _match_wake_template(self, audio_seg: np.ndarray) -> float:
         if not self.wake_templates:
             return 0.0
@@ -754,10 +775,29 @@ class OrvixWorker:
                                 heard = " ".join(ln.text for ln in tr.lines).strip().lower()
                             except Exception:
                                 pass
+
+                        if self.calibrating_phrase:
+                            target = self.calibrating_phrase
+                            self.calibrating_phrase = None
+                            heard_norm = re.sub(r"[.!?,;:]+$", "", heard).strip()
+                            if target == self.wake_phrase:
+                                self._learn_wake_sample(audio_seg)
+                                if heard_norm and heard_norm != target and heard_norm not in self.learned_wake_aliases:
+                                    self.learned_wake_aliases.append(heard_norm)
+                            elif heard_norm and heard_norm != target:
+                                self.learned_cmd_aliases[heard_norm] = target
+                            self._save_adaptive_profile()
+                            self._emit_adaptive_stats()
+                            emit({"type": "calibration_result", "phrase": target, "heard": heard_norm, "ok": True})
+                            continue
+
                         emit({"type": "wake_debug", "heard": heard, "similarity": round(sim, 3)})
+                        heard_norm = re.sub(r"[.!?,;:]+$", "", heard).strip()
                         wake_match = re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) if heard else None
                         if not wake_match and self.wake_phrase == "type" and heard and len(heard.split()) <= 2:
                             wake_match = re.search(r"\b(typed|types|tight|pipe|tape)\b", heard)
+                        if not wake_match and heard_norm and heard_norm in self.learned_wake_aliases:
+                            wake_match = re.search(rf"\b{re.escape(heard_norm)}\b", heard)
                         if wake_match:
                             # Day-by-day speaker adaptation: learn how THIS user pronounces the wake word
                             self._learn_wake_sample(audio_seg)
@@ -775,7 +815,8 @@ class OrvixWorker:
                                 self.dictation_had_speech = True
                             dictation_silence_frames = 0
                         else:
-                            cmd_action = try_execute_command(heard) if heard else None
+                            mapped_cmd = self.learned_cmd_aliases.get(heard_norm, heard)
+                            cmd_action = try_execute_command(mapped_cmd) if mapped_cmd else None
                             if cmd_action == "app:exit_orvix":
                                 self.shutdown_and_exit()
                                 return
@@ -899,6 +940,10 @@ def main() -> None:
             worker.list_audio_devices()
         elif ctype == "enroll_wake_word":
             worker.start_wake_enrollment()
+        elif ctype == "calibrate_phrase":
+            phrase = cmd.get("phrase")
+            if isinstance(phrase, str) and phrase.strip():
+                worker.start_phrase_calibration(phrase)
         elif ctype == "sync_dictionary":
             raw_entries = cmd.get("entries")
             if isinstance(raw_entries, list):

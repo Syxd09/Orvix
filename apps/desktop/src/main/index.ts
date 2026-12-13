@@ -17,6 +17,7 @@ const ALLOWED_RENDERER_COMMANDS = new Set<CoreCommand["type"]>([
   "cancel_session",
   "list_audio_devices",
   "enroll_wake_word",
+  "calibrate_phrase",
   "sync_dictionary",
 ]);
 
