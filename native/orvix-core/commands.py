@@ -214,7 +214,7 @@ def _normalize_domain(raw: str) -> str | None:
     cleaned = raw.strip().lower()
     cleaned = re.sub(r"\s+dot\s+", ".", cleaned)
     cleaned = cleaned.replace(" ", "")
-    if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", cleaned):
+    if re.fullmatch(r"[a-z0-9-]{2,}(\.[a-z0-9-]+)*\.(com|org|net|io|dev|ai|app|co|in|edu|gov|me|tv|uk)", cleaned):
         return f"https://{cleaned}"
     return None
 
@@ -511,11 +511,5 @@ def _execute_normalized_command(norm: str) -> str | None:
         if _launch_allowlisted_app(target):
             return f"app:{target}"
         return None
-
-    # Bare domain ("youtube.com" / "youtube dot com")
-    bare_url = _normalize_domain(norm)
-    if bare_url:
-        webbrowser.open(bare_url)
-        return f"web:{bare_url}"
 
     return None
