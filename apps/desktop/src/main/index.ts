@@ -89,9 +89,9 @@ function createMainWindow(): void {
   });
 }
 
-let lastPillW = 152;
-let lastPillH = 36;
-let lastPillBottomGap = 4;
+let lastPillW = 148;
+let lastPillH = 34;
+let lastPillBottomGap = 6;
 
 function stripPillCaption(): void {
   if (process.platform !== "win32" || !pillWindow || pillWindow.isDestroyed()) return;
@@ -124,13 +124,13 @@ function setPillBounds(width: number, height: number, bottomGap = 20): void {
 
 function createPillWindow(): void {
   const display = screen.getPrimaryDisplay();
-  const width = 152;
-  const height = 36;
+  const width = 148;
+  const height = 34;
   lastPillW = width;
   lastPillH = height;
-  lastPillBottomGap = 4;
+  lastPillBottomGap = 6;
   const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
-  const y = Math.round(display.workArea.y + display.workArea.height - height - 4);
+  const y = Math.round(display.workArea.y + display.workArea.height - height - 6);
 
   pillWindow = new BrowserWindow({
     width,
@@ -165,7 +165,11 @@ function createPillWindow(): void {
     pillWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   }
   pillWindow.on("page-title-updated", (e) => e.preventDefault());
-  pillWindow.once("ready-to-show", stripPillCaption);
+  pillWindow.once("ready-to-show", () => {
+    stripPillCaption();
+    setTimeout(stripPillCaption, 120);
+    setTimeout(stripPillCaption, 500);
+  });
   pillWindow.on("show", stripPillCaption);
   pillWindow.webContents.on("did-finish-load", () => {
     pillWindow?.setTitle("");
@@ -176,8 +180,9 @@ function createPillWindow(): void {
   void pillWindow.loadURL(rendererUrl("/pill"));
   pillWindow.on("closed", () => {
     pillWindow = null;
-    lastPillW = 160;
-    lastPillH = 38;
+    lastPillW = 148;
+    lastPillH = 34;
+    lastPillBottomGap = 6;
   });
 }
 
@@ -191,20 +196,15 @@ function broadcastEvent(ev: CoreEvent): void {
   }
   if (ev.type === "state_changed") {
     if (ev.state === "Dictating" || ev.state === "PushListening") {
-      setPillBounds(216, 44, 22);
+      setPillBounds(220, 40, 20);
     } else if (ev.state === "Finalizing" || ev.state === "Inserting") {
-      setPillBounds(178, 40, 22);
+      setPillBounds(172, 36, 20);
     } else if (ev.state === "Idle" || ev.state === "WakeListening") {
-      setPillBounds(152, 36, 4);
+      setPillBounds(148, 34, 6);
     }
   } else if (ev.type === "transcript_update" && !ev.segment.isFinal) {
-    const len = ev.segment.text.length;
-    if (len > 140) {
-      setPillBounds(384, 102, 22);
-    } else if (len > 40) {
-      setPillBounds(368, 80, 22);
-    } else if (len > 0) {
-      setPillBounds(304, 54, 22);
+    if (ev.segment.text.length > 0) {
+      setPillBounds(290, 40, 20);
     }
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
