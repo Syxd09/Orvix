@@ -1,4 +1,5 @@
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import type { CoreCommand, CoreEvent } from "@orvix/event-contracts";
@@ -49,6 +50,7 @@ export class CoreBridge {
       const env = {
         ...process.env,
         ORVIX_MAIN_PID: String(process.pid),
+        ORVIX_USER_DATA_DIR: app.getPath("userData"),
         ORVIX_BENCHMARK_DIR: fs.existsSync(pkgWorker) ? packagedWorkerDir : path.join(repoRoot, "tests", "performance"),
         ORVIX_MODELS_DIR: fs.existsSync(path.join(repoRoot, "models")) ? path.join(repoRoot, "models") : defaultModels,
       };

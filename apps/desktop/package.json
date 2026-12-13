@@ -19,6 +19,7 @@
   "dependencies": {
     "@orvix/event-contracts": "*",
     "@orvix/shared-types": "*",
+    "framer-motion": "^15.0.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

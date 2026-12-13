@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+import difflib
 import os
 import re
 import shutil
@@ -218,14 +219,45 @@ def _normalize_domain(raw: str) -> str | None:
     return None
 
 
-def try_execute_command(raw_text: str) -> str | None:
-    """If raw_text matches an allowlisted standalone command, execute it and return action name."""
+CANONICAL_COMMANDS: list[str] = [
+    "send", "send it", "send that", "submit", "enter", "press enter", "new line", "new paragraph",
+    "escape", "press escape", "tab", "press tab", "next field",
+    "select all", "select everything", "unselect", "deselect", "clear selection",
+    "cut", "cut that", "cut this", "copy", "copy that", "copy this",
+    "paste", "paste it", "paste that", "paste this",
+    "delete", "delete it", "delete that", "backspace",
+    "delete the last word", "delete last word", "delete the line", "delete line", "start over",
+    "new tab", "close tab", "next tab", "change tab", "switch tab", "previous tab", "reload", "refresh",
+    "minimize this", "exit", "exit orvix", "quit orvix", "close orvix", "close this", "quit this",
+    "show desktop", "switch window", "lock screen",
+    "volume up", "volume down", "mute", "unmute", "start a meeting",
+]
+
+
+def _normalize_command_phrase(raw_text: str) -> str:
     norm = re.sub(r"[.!?,;:]+$", "", raw_text.strip().lower())
     norm = re.sub(r"\s+", " ", norm).strip()
-    # Optional assistant prefix
     norm = re.sub(r"^(orvix|infina)\s+", "", norm).strip()
+    return norm
+
+
+def try_execute_command(raw_text: str) -> str | None:
+    """If raw_text matches an allowlisted standalone command (exact or close phonetic match), execute it."""
+    norm = _normalize_command_phrase(raw_text)
     if not norm:
         return None
+    res = _execute_normalized_command(norm)
+    if res is not None:
+        return res
+    # Speaker-independent fuzzy fallback for slight ASR mishearings (e.g. "volumes down", "selects all", "sends it")
+    if len(norm.split()) <= 4:
+        matches = difflib.get_close_matches(norm, CANONICAL_COMMANDS, n=1, cutoff=0.84)
+        if matches:
+            return _execute_normalized_command(matches[0])
+    return None
+
+
+def _execute_normalized_command(norm: str) -> str | None:
 
     # 1. Submit / Navigation / Editing
     if norm in ("send", "send it", "send that", "submit", "enter", "press enter", "hit enter", "new line"):

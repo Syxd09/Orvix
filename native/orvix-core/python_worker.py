@@ -49,7 +49,10 @@ VK_RMENU = 0xA5  # Windows Right Alt
 SPEECH_GATE_DBFS = -42.0
 WAKE_GATE_DBFS = -52.0
 MIN_SPEECH_FRAMES = 3  # ~90 ms of speech above noise gate
-WAKE_PROFILE_PATH = MODELS_DIR / "wake_profile.npz"
+USER_DATA_DIR = Path(os.environ.get("ORVIX_USER_DATA_DIR", str(MODELS_DIR)))
+WAKE_PROFILE_PATH = USER_DATA_DIR / "adaptive_wake_profile.npz"
+ADAPTIVE_PROFILE_PATH = USER_DATA_DIR / "adaptive_profile.json"
+MAX_RECORD_CHUNKS = 120000  # Up to ~60 minutes of 30ms frames
 
 # --- Win32 SendInput structs for Unicode text insertion ---
 INPUT_KEYBOARD = 1
@@ -113,6 +116,80 @@ def _get_foreground_title() -> str:
     return buf.value.strip()
 
 
+def _win32_clipboard_paste(text: str) -> bool:
+    """Fast Win32 CF_UNICODETEXT paste for long text (>120 chars), avoiding SendInput 2000-char limits."""
+    u32 = ctypes.windll.user32
+    k32 = ctypes.windll.kernel32
+    CF_UNICODETEXT = 13
+    GMEM_MOVEABLE = 0x0002
+    VK_CONTROL = 0x11
+
+    k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    k32.GlobalAlloc.restype = wintypes.HGLOBAL
+    k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    k32.GlobalLock.restype = ctypes.c_void_p
+    k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    u32.OpenClipboard.argtypes = [wintypes.HWND]
+    u32.GetClipboardData.argtypes = [wintypes.UINT]
+    u32.GetClipboardData.restype = wintypes.HANDLE
+    u32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+
+    prev_text: str | None = None
+    if u32.OpenClipboard(0):
+        try:
+            h_prev = u32.GetClipboardData(CF_UNICODETEXT)
+            if h_prev:
+                ptr = k32.GlobalLock(h_prev)
+                if ptr:
+                    prev_text = ctypes.wstring_at(ptr)
+                    k32.GlobalUnlock(h_prev)
+            raw = text.encode("utf-16-le") + b"\x00\x00"
+            h_mem = k32.GlobalAlloc(GMEM_MOVEABLE, len(raw))
+            if not h_mem:
+                return False
+            dst = k32.GlobalLock(h_mem)
+            if not dst:
+                return False
+            ctypes.memmove(dst, raw, len(raw))
+            k32.GlobalUnlock(h_mem)
+            u32.EmptyClipboard()
+            u32.SetClipboardData(CF_UNICODETEXT, h_mem)
+        finally:
+            u32.CloseClipboard()
+    else:
+        return False
+
+    # Send Ctrl+V
+    downs = (INPUT * 2)(
+        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=VK_CONTROL, wScan=0, dwFlags=0, time=0, dwExtraInfo=0))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=ord("V"), wScan=0, dwFlags=0, time=0, dwExtraInfo=0))),
+    )
+    ups = (INPUT * 2)(
+        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=ord("V"), wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=VK_CONTROL, wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))),
+    )
+    u32.SendInput(2, downs, ctypes.sizeof(INPUT))
+    time.sleep(0.025)
+    u32.SendInput(2, ups, ctypes.sizeof(INPUT))
+
+    if prev_text is not None:
+        time.sleep(0.12)
+        if u32.OpenClipboard(0):
+            try:
+                raw_prev = prev_text.encode("utf-16-le") + b"\x00\x00"
+                h_prev_new = k32.GlobalAlloc(GMEM_MOVEABLE, len(raw_prev))
+                if h_prev_new:
+                    dst = k32.GlobalLock(h_prev_new)
+                    if dst:
+                        ctypes.memmove(dst, raw_prev, len(raw_prev))
+                        k32.GlobalUnlock(h_prev_new)
+                        u32.EmptyClipboard()
+                        u32.SetClipboardData(CF_UNICODETEXT, h_prev_new)
+            finally:
+                u32.CloseClipboard()
+    return True
+
+
 def _send_unicode_text(text: str) -> None:
     """Insert finalized text into the active Windows or macOS application."""
     if not text:
@@ -128,6 +205,8 @@ def _send_unicode_text(text: str) -> None:
         subprocess.run(["pbcopy"], input=prev, check=False)
         return
     if os.name != "nt":
+        return
+    if len(text) > 120 and _win32_clipboard_paste(text):
         return
     user32 = ctypes.windll.user32
     inputs: list[INPUT] = []
@@ -146,8 +225,13 @@ def _send_unicode_text(text: str) -> None:
 
     if not inputs:
         return
-    arr = (INPUT * len(inputs))(*inputs)
-    user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
+    # Chunk SendInput in 400-event batches so long strings never overflow Windows input queue
+    for start in range(0, len(inputs), 400):
+        batch = inputs[start : start + 400]
+        arr = (INPUT * len(batch))(*batch)
+        user32.SendInput(len(batch), arr, ctypes.sizeof(INPUT))
+        if start + 400 < len(inputs):
+            time.sleep(0.01)
 
 
 def _trim_leading_trailing_silence(audio: np.ndarray, thresh_db: float = SPEECH_GATE_DBFS, pad_ms: int = 300) -> tuple[np.ndarray, int]:
@@ -228,22 +312,95 @@ class OrvixWorker:
         self.enrolling_wake = False
         self.enroll_samples: list[np.ndarray] = []
         self.whisper = None
+        self.dictionary: dict[str, str] = {}
+        self.word_freq: dict[str, int] = {}
+        self.sessions_learned = 0
         self._load_wake_profile()
+        self._load_adaptive_profile()
         threading.Thread(target=self._init_runtime, daemon=True).start()
 
     def _init_runtime(self) -> None:
         self._load_models()
         self._open_stream()
+        self._emit_adaptive_stats()
+
+    def _emit_adaptive_stats(self) -> None:
+        emit({
+            "type": "adaptive_stats",
+            "wakeSamples": len(self.wake_templates),
+            "vocabCount": len(self.dictionary) + len(self.word_freq),
+            "sessionsLearned": self.sessions_learned,
+        })
 
     def _load_wake_profile(self) -> None:
-        builtin_profile = Path(__file__).resolve().parent / "wake_profile.npz"
-        profile_path = WAKE_PROFILE_PATH if WAKE_PROFILE_PATH.exists() else builtin_profile
-        if profile_path.exists():
+        if WAKE_PROFILE_PATH.exists():
             try:
-                data = np.load(profile_path)
+                data = np.load(WAKE_PROFILE_PATH)
                 self.wake_templates = [data[k] for k in data.files]
             except Exception:
                 self.wake_templates = []
+
+    def _learn_wake_sample(self, audio_seg: np.ndarray) -> None:
+        emb = _extract_wake_embedding(audio_seg)
+        if emb is None:
+            return
+        self.wake_templates.append(emb)
+        if len(self.wake_templates) > 16:
+            self.wake_templates = self.wake_templates[-16:]
+        try:
+            WAKE_PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            np.savez(WAKE_PROFILE_PATH, *self.wake_templates)
+            self._emit_adaptive_stats()
+        except Exception:
+            pass
+
+    def _load_adaptive_profile(self) -> None:
+        if ADAPTIVE_PROFILE_PATH.exists():
+            try:
+                data = json.loads(ADAPTIVE_PROFILE_PATH.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    self.dictionary = {
+                        str(k).lower(): str(v)
+                        for k, v in (data.get("dictionary") or {}).items()
+                        if k and v
+                    }
+                    self.word_freq = {
+                        str(k): int(v)
+                        for k, v in (data.get("word_freq") or {}).items()
+                    }
+                    self.sessions_learned = int(data.get("sessions_learned", 0))
+            except Exception:
+                pass
+
+    def _save_adaptive_profile(self) -> None:
+        try:
+            ADAPTIVE_PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            top_words = dict(sorted(self.word_freq.items(), key=lambda kv: kv[1], reverse=True)[:500])
+            ADAPTIVE_PROFILE_PATH.write_text(
+                json.dumps({
+                    "dictionary": self.dictionary,
+                    "word_freq": top_words,
+                    "sessions_learned": self.sessions_learned,
+                }),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    def _apply_adaptive_vocab(self, text: str) -> str:
+        out = text
+        for spoken, replacement in self.dictionary.items():
+            if spoken:
+                out = re.sub(rf"\b{re.escape(spoken)}\b", replacement, out, flags=re.IGNORECASE)
+        return out
+
+    def _record_learned_session(self, text: str) -> None:
+        words = re.findall(r"[A-Za-z0-9'-]{3,}", text)
+        for w in words:
+            self.word_freq[w] = self.word_freq.get(w, 0) + 1
+        self.sessions_learned += 1
+        self._save_adaptive_profile()
+        self._emit_adaptive_stats()
 
     def _load_models(self) -> None:
         try:
@@ -376,7 +533,17 @@ class OrvixWorker:
 
                 final_text = moonshine_final
                 dur_s = len(trimmed_audio) / SAMPLE_RATE
-                if self.whisper is not None and dur_s >= 2.0:
+                # Run whisper.cpp refinement only on short/medium clips (<=25s) so 2-5 min recordings finish in <3s
+                if self.whisper is not None and 2.0 <= dur_s <= 25.0:
+                    try:
+                        segs = self.whisper.transcribe(trimmed_audio)
+                        w_text = _clean_asr_artifacts(" ".join(s.text.strip() for s in segs))
+                        if w_text:
+                            final_text = w_text
+                            used_engine = "whisper.cpp-base.en-q5_1"
+                    except Exception as exc:
+                        emit({"type": "error", "code": "WHISPER_ERR", "message": str(exc)})
+                elif not final_text and self.whisper is not None and dur_s > 25.0:
                     try:
                         segs = self.whisper.transcribe(trimmed_audio)
                         w_text = _clean_asr_artifacts(" ".join(s.text.strip() for s in segs))
@@ -417,6 +584,9 @@ class OrvixWorker:
                     cmd_action = None
                 else:
                     cmd_action = try_execute_command(final_text)
+                if not cmd_action:
+                    final_text = self._apply_adaptive_vocab(final_text)
+                    self._record_learned_session(final_text)
                 emit(
                     {
                         "type": "transcript_update",
@@ -587,6 +757,8 @@ class OrvixWorker:
                         if not wake_match and self.wake_phrase == "type" and heard and len(heard.split()) <= 2:
                             wake_match = re.search(r"\b(typed|types|tight|pipe|tape)\b", heard)
                         if wake_match:
+                            # Day-by-day speaker adaptation: learn how THIS user pronounces the wake word
+                            self._learn_wake_sample(audio_seg)
                             after_wake = re.sub(
                                 rf"^.*?\b{re.escape(wake_match.group(0))}\b[\s,.:;-]*",
                                 "",
@@ -618,7 +790,7 @@ class OrvixWorker:
 
                 if self.state == "Dictating":
                     with self.lock:
-                        if len(self.recorded_chunks) < 6000:  # Cap at ~180s to bound RAM
+                        if len(self.recorded_chunks) < MAX_RECORD_CHUNKS:
                             self.recorded_chunks.append(chunk)
                     if is_speech:
                         self.moonshine.feed_audio(chunk)
@@ -725,6 +897,16 @@ def main() -> None:
             worker.list_audio_devices()
         elif ctype == "enroll_wake_word":
             worker.start_wake_enrollment()
+        elif ctype == "sync_dictionary":
+            raw_entries = cmd.get("entries")
+            if isinstance(raw_entries, list):
+                worker.dictionary = {
+                    str(e.get("spoken", "")).strip().lower(): str(e.get("replacement", "")).strip()
+                    for e in raw_entries
+                    if isinstance(e, dict) and e.get("spoken") and e.get("replacement")
+                }
+                worker._save_adaptive_profile()
+                worker._emit_adaptive_stats()
         elif ctype == "strip_pill_caption" and os.name == "nt":
             try:
                 hwnd = int(cmd.get("hwnd", "0"))

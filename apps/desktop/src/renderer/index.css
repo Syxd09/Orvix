@@ -25,18 +25,45 @@ body,
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* Vibrant Liquid Glass surfaces (warm pink -> violet -> cool blue frosted gloss) */
+@property --orvix-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes samsungOrbit {
+  0% {
+    --orvix-angle: 0deg;
+  }
+  100% {
+    --orvix-angle: 360deg;
+  }
+}
+
+/* Samsung-style rotating circular gradient ring + frosted glass core */
+.samsung-pill-ring {
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--orvix-angle),
+    rgba(244, 114, 182, 0.92) 0deg,
+    rgba(168, 85, 247, 0.85) 90deg,
+    rgba(56, 189, 248, 0.95) 180deg,
+    rgba(129, 140, 248, 0.78) 270deg,
+    rgba(244, 114, 182, 0.92) 360deg
+  );
+  animation: samsungOrbit 3.4s linear infinite;
+}
+
 .liquid-glass-pill {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 42%, rgba(255, 255, 255, 0.0) 100%),
-    linear-gradient(125deg, rgba(236, 72, 153, 0.44) 0%, rgba(99, 102, 241, 0.34) 50%, rgba(56, 189, 248, 0.44) 100%),
-    rgba(12, 14, 24, 0.90);
-  backdrop-filter: blur(32px) saturate(200%);
-  -webkit-backdrop-filter: blur(32px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.36);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0.0) 100%),
+    linear-gradient(125deg, rgba(236, 72, 153, 0.18) 0%, rgba(99, 102, 241, 0.14) 50%, rgba(56, 189, 248, 0.18) 100%),
+    rgba(11, 13, 22, 0.94);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
-    inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.16);
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.12);
 }
 
 .liquid-glass-card {

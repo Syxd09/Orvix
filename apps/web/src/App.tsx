@@ -120,7 +120,7 @@ export function App() {
             Download for Windows (.zip)
           </a>
           <a
-            href="https://github.com/Syxd09/Orvix/releases"
+            href="https://github.com/Syxd09/Orvix/releases/latest"
             target="_blank"
             rel="noreferrer"
             className="rounded-full border border-white/20 bg-white/[0.07] px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.14]"
@@ -228,7 +228,7 @@ export function App() {
               Download for Windows (.zip)
             </a>
             <a
-              href="https://github.com/Syxd09/Orvix/releases"
+              href="https://github.com/Syxd09/Orvix/releases/latest"
               target="_blank"
               rel="noreferrer"
               className="inline-block w-full rounded-full border border-white/20 bg-white/[0.06] py-3 text-xs font-semibold text-white transition hover:bg-white/[0.12]"

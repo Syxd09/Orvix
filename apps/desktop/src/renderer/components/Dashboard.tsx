@@ -142,6 +142,7 @@ export function Dashboard() {
   const [newSpoken, setNewSpoken] = useState("");
   const [newReplacement, setNewReplacement] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [adaptiveStats, setAdaptiveStats] = useState({ wakeSamples: 0, vocabCount: 0, sessionsLearned: 0 });
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -158,6 +159,10 @@ export function Dashboard() {
 
   useEffect(() => {
     localStorage.setItem(DICT_KEY, JSON.stringify(dictionary));
+    void window.orvix.sendCommand({
+      type: "sync_dictionary",
+      entries: dictionary.map((d) => ({ spoken: d.spoken, replacement: d.replacement })),
+    });
   }, [dictionary]);
 
   useEffect(() => {
@@ -205,6 +210,12 @@ export function Dashboard() {
         setWakeStatus(
           `Heard: "${ev.heard || "..."}" · Voice match: ${Math.round(ev.similarity * 100)}%`
         );
+      } else if (ev.type === "adaptive_stats") {
+        setAdaptiveStats({
+          wakeSamples: ev.wakeSamples,
+          vocabCount: ev.vocabCount,
+          sessionsLearned: ev.sessionsLearned,
+        });
       } else if (ev.type === "error") {
         setErrorMsg(ev.message);
       }
@@ -479,6 +490,12 @@ export function Dashboard() {
                     <span>Text Insertion</span>
                     <span className="font-mono text-zinc-200">
                       {isMac ? "macOS Paste / CGEvent" : "Win32 SendInput"}
+                    </span>
+                  </li>
+                  <li className="flex items-center justify-between border-b border-white/[0.06] pb-2.5">
+                    <span>Adaptive Learning</span>
+                    <span className="font-mono text-zinc-200">
+                      {adaptiveStats.wakeSamples} voice · {adaptiveStats.vocabCount} vocab
                     </span>
                   </li>
                   <li className="flex items-center justify-between">

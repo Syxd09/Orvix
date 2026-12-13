@@ -16,6 +16,8 @@ const ALLOWED_RENDERER_COMMANDS = new Set<CoreCommand["type"]>([
   "stop_push_to_talk",
   "cancel_session",
   "list_audio_devices",
+  "enroll_wake_word",
+  "sync_dictionary",
 ]);
 
 function isAllowedDevUrl(rawUrl: string): boolean {
@@ -87,8 +89,9 @@ function createMainWindow(): void {
   });
 }
 
-let lastPillW = 160;
-let lastPillH = 38;
+let lastPillW = 152;
+let lastPillH = 36;
+let lastPillBottomGap = 4;
 
 function stripPillCaption(): void {
   if (process.platform !== "win32" || !pillWindow || pillWindow.isDestroyed()) return;
@@ -98,21 +101,22 @@ function stripPillCaption(): void {
   }
 }
 
-function setPillBounds(width: number, height: number): void {
-  if (!pillWindow || pillWindow.isDestroyed() || (width === lastPillW && height === lastPillH)) return;
+function setPillBounds(width: number, height: number, bottomGap = 20): void {
+  if (!pillWindow || pillWindow.isDestroyed()) return;
+  if (width === lastPillW && height === lastPillH && bottomGap === lastPillBottomGap) return;
   lastPillW = width;
   lastPillH = height;
+  lastPillBottomGap = bottomGap;
   const cur = pillWindow.getBounds();
   const display = screen.getDisplayMatching(cur);
   const centerX = cur.x + Math.round(cur.width / 2);
-  const bottomY = cur.y + cur.height;
   const x = Math.max(
     display.workArea.x,
     Math.min(centerX - Math.round(width / 2), display.workArea.x + display.workArea.width - width),
   );
   const y = Math.max(
     display.workArea.y,
-    Math.min(bottomY - height, display.workArea.y + display.workArea.height - height),
+    display.workArea.y + display.workArea.height - height - bottomGap,
   );
   pillWindow.setBounds({ x, y, width, height });
   stripPillCaption();
@@ -120,12 +124,13 @@ function setPillBounds(width: number, height: number): void {
 
 function createPillWindow(): void {
   const display = screen.getPrimaryDisplay();
-  const width = 160;
-  const height = 38;
+  const width = 152;
+  const height = 36;
   lastPillW = width;
   lastPillH = height;
+  lastPillBottomGap = 4;
   const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
-  const y = Math.round(display.workArea.y + display.workArea.height - height - 20);
+  const y = Math.round(display.workArea.y + display.workArea.height - height - 4);
 
   pillWindow = new BrowserWindow({
     width,
@@ -186,20 +191,20 @@ function broadcastEvent(ev: CoreEvent): void {
   }
   if (ev.type === "state_changed") {
     if (ev.state === "Dictating" || ev.state === "PushListening") {
-      setPillBounds(210, 42);
+      setPillBounds(216, 44, 22);
     } else if (ev.state === "Finalizing" || ev.state === "Inserting") {
-      setPillBounds(172, 38);
+      setPillBounds(178, 40, 22);
     } else if (ev.state === "Idle" || ev.state === "WakeListening") {
-      setPillBounds(160, 38);
+      setPillBounds(152, 36, 4);
     }
   } else if (ev.type === "transcript_update" && !ev.segment.isFinal) {
     const len = ev.segment.text.length;
     if (len > 140) {
-      setPillBounds(380, 100);
+      setPillBounds(384, 102, 22);
     } else if (len > 40) {
-      setPillBounds(364, 78);
+      setPillBounds(368, 80, 22);
     } else if (len > 0) {
-      setPillBounds(300, 52);
+      setPillBounds(304, 54, 22);
     }
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
