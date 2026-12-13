@@ -117,8 +117,8 @@ export function FloatingPill() {
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >
         <div
-          className={`liquid-glass-pill flex h-full w-full items-center gap-2 px-2.5 py-1.5 ${
-            isExpanded ? "rounded-[18.5px]" : "rounded-full"
+          className={`liquid-glass-pill flex h-full w-full items-center gap-2.5 ${
+            isExpanded ? "rounded-[18.5px] px-4 py-2.5" : "rounded-full px-3 py-1.5"
           }`}
         >
           {/* Transparent ORVIX Logo */}

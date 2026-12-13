@@ -159,19 +159,22 @@ def _win32_clipboard_paste(text: str) -> bool:
     else:
         return False
 
-    # Send Ctrl+V
+    # Send Ctrl+V with hardware scan codes after brief clipboard settle
+    time.sleep(0.03)
+    sc_ctrl = u32.MapVirtualKeyW(VK_CONTROL, 0)
+    sc_v = u32.MapVirtualKeyW(ord("V"), 0)
     downs = (INPUT * 2)(
-        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=VK_CONTROL, wScan=0, dwFlags=0, time=0, dwExtraInfo=0))),
-        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=ord("V"), wScan=0, dwFlags=0, time=0, dwExtraInfo=0))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=VK_CONTROL, wScan=sc_ctrl, dwFlags=0, time=0, dwExtraInfo=0))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=ord("V"), wScan=sc_v, dwFlags=0, time=0, dwExtraInfo=0))),
     )
     ups = (INPUT * 2)(
-        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=ord("V"), wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))),
-        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=VK_CONTROL, wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=ord("V"), wScan=sc_v, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(wVk=VK_CONTROL, wScan=sc_ctrl, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))),
     )
     u32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
     u32.SendInput.restype = wintypes.UINT
     u32.SendInput(2, downs, ctypes.sizeof(INPUT))
-    time.sleep(0.025)
+    time.sleep(0.03)
     u32.SendInput(2, ups, ctypes.sizeof(INPUT))
 
     if prev_text is not None:
@@ -626,12 +629,12 @@ class OrvixWorker:
                 else:
                     target_title = _get_foreground_title()
                     is_self_window = target_title.lower() in ("orvix", "electron")
-                    if target_title and not is_self_window:
+                    if not is_self_window:
                         self._set_state("Inserting")
                         _send_unicode_text(final_text)
                         if trailing_enter:
                             try_execute_command("enter")
-                        emit({"type": "text_inserted", "text": final_text, "targetApp": target_title})
+                        emit({"type": "text_inserted", "text": final_text, "targetApp": target_title or "active"})
         except Exception as exc:
             emit({"type": "error", "code": "STOP_DICTATION_ERR", "message": str(exc)})
         finally:
@@ -980,30 +983,11 @@ def main() -> None:
                         ctypes.c_uint,
                     ]
                     u32.SetWindowPos.restype = wintypes.BOOL
-                    u32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
-                    u32.GetWindowRect.restype = wintypes.BOOL
-                    gdi32 = ctypes.windll.gdi32
-                    gdi32.CreateRoundRectRgn.argtypes = [
-                        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                        ctypes.c_int, ctypes.c_int,
-                    ]
-                    gdi32.CreateRoundRectRgn.restype = wintypes.HANDLE
-                    u32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HANDLE, wintypes.BOOL]
-                    u32.SetWindowRgn.restype = ctypes.c_int
 
                     style = u32.GetWindowLongPtrW(hwnd, -16)  # GWL_STYLE
                     new_style = (style & ~0x00CF0000) | 0x80000000  # ~WS_OVERLAPPEDWINDOW | WS_POPUP
                     u32.SetWindowLongPtrW(hwnd, -16, new_style)
                     u32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
-
-                    rect = wintypes.RECT()
-                    if u32.GetWindowRect(hwnd, ctypes.byref(rect)):
-                        w = max(1, rect.right - rect.left)
-                        h = max(1, rect.bottom - rect.top)
-                        r = h if h <= 48 else 40
-                        rgn = gdi32.CreateRoundRectRgn(0, 0, w, h, r, r)
-                        if rgn:
-                            u32.SetWindowRgn(hwnd, rgn, True)
             except Exception:
                 pass
         elif ctype == "update_settings":

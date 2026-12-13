@@ -197,20 +197,20 @@ function broadcastEvent(ev: CoreEvent): void {
   }
   if (ev.type === "state_changed") {
     if (ev.state === "Dictating" || ev.state === "PushListening") {
-      setPillBounds(220, 40, 20);
+      setPillBounds(224, 42, 20);
     } else if (ev.state === "Finalizing" || ev.state === "Inserting") {
-      setPillBounds(172, 36, 20);
+      setPillBounds(176, 38, 20);
     } else if (ev.state === "Idle" || ev.state === "WakeListening") {
-      setPillBounds(148, 34, 6);
+      setPillBounds(156, 36, 6);
     }
   } else if (ev.type === "transcript_update" && !ev.segment.isFinal) {
     const len = ev.segment.text.length;
     if (len > 100) {
-      setPillBounds(410, 84, 20);
+      setPillBounds(420, 92, 20);
     } else if (len > 35) {
-      setPillBounds(360, 64, 20);
+      setPillBounds(368, 70, 20);
     } else if (len > 0) {
-      setPillBounds(290, 40, 20);
+      setPillBounds(296, 42, 20);
     }
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
