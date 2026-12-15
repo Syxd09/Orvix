@@ -24,6 +24,7 @@ out/
 apps/desktop/release/
 apps/web/public/downloads/*.exe
 apps/web/public/downloads/*.zip
+apps/web/public/downloads/*.dmg
 .netlify/
 
 # Rust
