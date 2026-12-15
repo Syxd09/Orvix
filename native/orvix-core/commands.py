@@ -31,6 +31,8 @@ VK_CONTROL = 0x11
 VK_LCONTROL = 0xA2
 VK_MENU = 0x12  # Alt
 VK_ESCAPE = 0x1B
+VK_PRIOR = 0x21  # Page Up
+VK_NEXT = 0x22   # Page Down
 VK_END = 0x23
 VK_HOME = 0x24
 VK_LEFT = 0x25
@@ -149,6 +151,8 @@ def _mac_osascript(script: str) -> None:
 
 
 EXTENDED_VKS = {
+    VK_PRIOR,
+    VK_NEXT,
     VK_END,
     VK_HOME,
     VK_LEFT,
@@ -401,13 +405,13 @@ def _execute_normalized_command(norm: str) -> str | None:
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 48 using control down')
         else:
-            _send_vk_chord(VK_LCONTROL, VK_TAB)
+            _send_vk_chord(VK_CONTROL, VK_NEXT)
         return "browser:next_tab"
     if norm in ("previous tab", "prev tab", "last tab", "back tab"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 48 using {control down, shift down}')
         else:
-            _send_vk_chord(VK_LCONTROL, VK_SHIFT, VK_TAB)
+            _send_vk_chord(VK_CONTROL, VK_PRIOR)
         return "browser:previous_tab"
     if norm in ("reload", "refresh"):
         if sys.platform == "darwin":

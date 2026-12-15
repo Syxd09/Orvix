@@ -100,7 +100,9 @@ const CALIBRATION_PROMPTS = [
   { phrase: "select all", hint: "Select all text in active app" },
   { phrase: "copy", hint: "Copy selected text" },
   { phrase: "paste", hint: "Paste clipboard text" },
-  { phrase: "delete", hint: "Backspace / Delete" },
+  { phrase: "delete", hint: "Delete last word" },
+  { phrase: "switch tab", hint: "Switch to next browser/editor tab" },
+  { phrase: "change tab", hint: "Switch to next browser/editor tab" },
 ];
 
 function loadJson<T>(key: string, fallback: T): T {
