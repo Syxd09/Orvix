@@ -120,14 +120,14 @@ export function App() {
             Download for Windows (.zip)
           </a>
           <a
-            href="https://orvix-voice.web.app/downloads/ORVIX-0.1.0-arm64.dmg"
+            href="https://github.com/Syxd09/Orvix/releases/latest/download/ORVIX-0.1.0-arm64.dmg"
             download="ORVIX-0.1.0-arm64.dmg"
             className="rounded-full border border-white/20 bg-white/[0.07] px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.14]"
           >
             Download for Mac (Apple Silicon)
           </a>
           <a
-            href="https://orvix-voice.web.app/downloads/ORVIX-0.1.0-x64.dmg"
+            href="https://github.com/Syxd09/Orvix/releases/latest/download/ORVIX-0.1.0-x64.dmg"
             download="ORVIX-0.1.0-x64.dmg"
             className="rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-medium text-white/85 transition hover:bg-white/[0.12]"
           >
@@ -234,14 +234,14 @@ export function App() {
               Download for Windows (.zip)
             </a>
             <a
-              href="https://orvix-voice.web.app/downloads/ORVIX-0.1.0-arm64.dmg"
+              href="https://github.com/Syxd09/Orvix/releases/latest/download/ORVIX-0.1.0-arm64.dmg"
               download="ORVIX-0.1.0-arm64.dmg"
               className="inline-block w-full rounded-full border border-white/20 bg-white/[0.06] py-3 text-xs font-semibold text-white transition hover:bg-white/[0.12]"
             >
               Download for Mac (Apple Silicon .dmg)
             </a>
             <a
-              href="https://orvix-voice.web.app/downloads/ORVIX-0.1.0-x64.dmg"
+              href="https://github.com/Syxd09/Orvix/releases/latest/download/ORVIX-0.1.0-x64.dmg"
               download="ORVIX-0.1.0-x64.dmg"
               className="inline-block w-full rounded-full border border-white/15 bg-white/[0.03] py-2.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.1]"
             >
