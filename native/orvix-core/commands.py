@@ -28,6 +28,7 @@ VK_TAB = 0x09
 VK_RETURN = 0x0D
 VK_SHIFT = 0x10
 VK_CONTROL = 0x11
+VK_LCONTROL = 0xA2
 VK_MENU = 0x12  # Alt
 VK_ESCAPE = 0x1B
 VK_END = 0x23
@@ -178,7 +179,7 @@ def _send_vk_chord(*vks: int) -> None:
     arr_down = (_INPUT * len(downs))(*downs)
     u32.SendInput(len(downs), arr_down, ctypes.sizeof(_INPUT))
     if len(vks) > 1:
-        time.sleep(0.025)
+        time.sleep(0.05 if VK_TAB in vks else 0.025)
     arr_up = (_INPUT * len(ups))(*ups)
     u32.SendInput(len(ups), arr_up, ctypes.sizeof(_INPUT))
 
@@ -327,13 +328,13 @@ def _execute_normalized_command(norm: str) -> str | None:
         else:
             _send_vk_chord(VK_CONTROL, VK_SHIFT, VK_LEFT)
         return "edit:select_last_word"
-    if norm in ("delete", "delete it", "delete that", "delete this", "backspace", "erase"):
+    if norm == "backspace":
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 51')
         else:
             _tap_vk(VK_BACK)
-        return "edit:delete"
-    if norm in ("delete the last word", "delete last word"):
+        return "edit:backspace"
+    if norm in ("delete", "delete it", "delete that", "delete this", "erase", "delete the last word", "delete last word"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 51 using option down')
         else:
@@ -396,17 +397,17 @@ def _execute_normalized_command(norm: str) -> str | None:
         else:
             _send_vk_chord(VK_CONTROL, ord("W"))
         return "browser:close_tab"
-    if norm in ("next tab", "change tab", "switch tab"):
+    if norm in ("next tab", "next tabs", "change tab", "change tabs", "switch tab", "switch tabs"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 48 using control down')
         else:
-            _send_vk_chord(VK_CONTROL, VK_TAB)
+            _send_vk_chord(VK_LCONTROL, VK_TAB)
         return "browser:next_tab"
     if norm in ("previous tab", "prev tab", "last tab", "back tab"):
         if sys.platform == "darwin":
             _mac_osascript('tell application "System Events" to key code 48 using {control down, shift down}')
         else:
-            _send_vk_chord(VK_CONTROL, VK_SHIFT, VK_TAB)
+            _send_vk_chord(VK_LCONTROL, VK_SHIFT, VK_TAB)
         return "browser:previous_tab"
     if norm in ("reload", "refresh"):
         if sys.platform == "darwin":

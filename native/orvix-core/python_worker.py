@@ -800,9 +800,10 @@ class OrvixWorker:
 
                         emit({"type": "wake_debug", "heard": heard, "similarity": round(sim, 3)})
                         heard_norm = re.sub(r"[.!?,;:]+$", "", heard).strip()
+                        wake_cmd_aliases = {"pace": "paste", "taste": "paste", "based": "paste", "passed": "paste"}
                         wake_match = re.search(rf"\b{re.escape(self.wake_phrase)}\b", heard) if heard else None
                         if not wake_match and self.wake_phrase == "type" and heard and len(heard.split()) <= 2:
-                            wake_match = re.search(r"\b(typed|types|tight|pipe|tape)\b", heard)
+                            wake_match = re.search(r"\b(typed|types|tight)\b", heard)
                         if not wake_match and heard_norm and heard_norm in self.learned_wake_aliases:
                             wake_match = re.search(rf"\b{re.escape(heard_norm)}\b", heard)
                         if wake_match:
@@ -822,7 +823,9 @@ class OrvixWorker:
                                 self.dictation_had_speech = True
                             dictation_silence_frames = 0
                         else:
-                            mapped_cmd = self.learned_cmd_aliases.get(heard_norm, heard)
+                            mapped_cmd = self.learned_cmd_aliases.get(
+                                heard_norm, wake_cmd_aliases.get(heard_norm, heard)
+                            )
                             cmd_action = try_execute_command(mapped_cmd) if mapped_cmd else None
                             if cmd_action == "app:exit_orvix":
                                 self.shutdown_and_exit()
@@ -867,9 +870,12 @@ class OrvixWorker:
                 emit({"type": "error", "code": "FEED_ERR", "message": str(exc)})
 
     def hotkey_loop(self) -> None:
-        """Global Right Alt (VK_RMENU) press/release monitor on Windows."""
+        """Global Right Alt (VK_RMENU) push-to-talk & double-tap Esc cancel monitor on Windows."""
         user32 = ctypes.windll.user32
+        VK_ESCAPE = 0x1B
         was_down = False
+        esc_was_down = False
+        last_esc_ts = 0.0
         while True:
             try:
                 is_down = bool(user32.GetAsyncKeyState(VK_RMENU) & 0x8000)
@@ -878,13 +884,23 @@ class OrvixWorker:
                 elif not is_down and was_down:
                     self.stop_dictation()
                 was_down = is_down
+
+                esc_down = bool(user32.GetAsyncKeyState(VK_ESCAPE) & 0x8000)
+                if esc_down and not esc_was_down:
+                    now = time.perf_counter()
+                    if now - last_esc_ts <= 0.45 and self.state == "Dictating":
+                        self.cancel_session()
+                        last_esc_ts = 0.0
+                    else:
+                        last_esc_ts = now
+                esc_was_down = esc_down
             except Exception as exc:
                 emit({"type": "error", "code": "HOTKEY_ERR", "message": str(exc)})
                 time.sleep(0.5)
             time.sleep(0.02)
 
     def hotkey_loop_mac(self) -> None:
-        """Global Right Option (kVK_RightOption = 0x3D) press/release monitor on macOS."""
+        """Global Right Option (0x3D) push-to-talk & double-tap Esc (0x35) cancel monitor on macOS."""
         try:
             cg = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
             cg.CGEventSourceKeyState.argtypes = [ctypes.c_uint32, ctypes.c_uint16]
@@ -893,6 +909,8 @@ class OrvixWorker:
             emit({"type": "error", "code": "MAC_HOTKEY_INIT_ERR", "message": str(exc)})
             return
         was_down = False
+        esc_was_down = False
+        last_esc_ts = 0.0
         while True:
             try:
                 is_down = bool(cg.CGEventSourceKeyState(0, 0x3D))
@@ -901,6 +919,16 @@ class OrvixWorker:
                 elif not is_down and was_down:
                     self.stop_dictation()
                 was_down = is_down
+
+                esc_down = bool(cg.CGEventSourceKeyState(0, 0x35))
+                if esc_down and not esc_was_down:
+                    now = time.perf_counter()
+                    if now - last_esc_ts <= 0.45 and self.state == "Dictating":
+                        self.cancel_session()
+                        last_esc_ts = 0.0
+                    else:
+                        last_esc_ts = now
+                esc_was_down = esc_down
             except Exception as exc:
                 emit({"type": "error", "code": "MAC_HOTKEY_ERR", "message": str(exc)})
                 time.sleep(0.5)
